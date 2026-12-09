@@ -1,0 +1,51 @@
+@model PagedResult<Connect_Guru.Models.Loyalty.AuditLog>
+@{
+    ViewBag.Title = "Audit log";
+    var req = Context.Request;
+    string? entity = ViewBag.Entity;
+    var tabs = new[] { ("", "Everything"), ("Business", "Merchants"), ("RewardRule", "Reward rules"), ("LoyaltySettings", "Settings"), ("RewardItem", "Rewards"),
+                       ("Redemption", "Redemptions"), ("User", "Wallets"), ("FraudFlag", "Fraud"), ("SupportTicket", "Support") };
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Loyalty &amp; Rewards · audit trail</div>
+        <h1 class="h1">Audit <em>log</em></h1>
+        <p class="lede">Who changed what — admin and merchant actions with before / after values. Claim-level history is on each claim's timeline.</p>
+    </div>
+</div>
+<div class="toolbar">
+    <div class="seg">@foreach (var (key, label) in tabs) { <a class="@((entity ?? "") == key ? "on" : "")" href="@AdminUi.With(req, ("entity", key))">@label</a> }</div>
+    <span class="spacer"></span>
+    <form method="get" class="toolbar" style="margin:0">
+        <input type="hidden" name="entity" value="@entity" />
+        <label class="field q"><svg><use href="#i-search" /></svg><input name="q" value="@ViewBag.Q" placeholder="Action, id or person" /></label>
+    </form>
+</div>
+<div class="card">
+    @if (Model.Items.Count == 0)
+    {
+        <partial name="_Empty" model="@(("i-lock", "Nothing logged yet", "Admin and merchant changes appear here."))" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="t">
+                <thead><tr><th>When</th><th>Who</th><th>Action</th><th>On</th><th>Before</th><th>After</th></tr></thead>
+                <tbody>
+                    @foreach (var a in Model.Items)
+                    {
+                        <tr>
+                            <td class="nowrap">@AdminUi.DateTimeText(a.CreatedAt)</td>
+                            <td class="nowrap">@(a.ActorUserId.HasValue ? AdminUi.Name(a.ActorName) : "System") <span class="muted">· @a.ActorRole</span></td>
+                            <td class="mono nowrap">@a.Action</td>
+                            <td class="nowrap">@a.EntityType @(a.EntityId != null ? "#" + a.EntityId : "")</td>
+                            <td class="mono wrap" style="font-size:11.5px">@AdminUi.Truncate(a.OldValues, 220)</td>
+                            <td class="mono wrap" style="font-size:11.5px">@AdminUi.Truncate(a.NewValues, 220)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+<partial name="_Pager" model="@((Model.Page, Model.TotalPages, Model.Total, Model.From, Model.To, "entries"))" />

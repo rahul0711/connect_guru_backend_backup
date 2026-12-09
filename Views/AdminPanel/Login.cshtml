@@ -1,0 +1,69 @@
+@{
+    Layout = null;
+    var words = new[] { "Electricians", "Plumbers", "Tours & Travels", "Interiors", "Wedding planners", "Tutors", "Car repair", "Packers & movers", "Salons", "Caterers" };
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Sign in · ConnectGuru Admin</title>
+    <link rel="icon" type="image/png" href="~/admin/img/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/admin/admin.css" asp-append-version="true" />
+    <script>try { var t = localStorage.getItem("cg-theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) { }</script>
+</head>
+<body>
+    <div class="login">
+        <section class="login-art">
+            <div class="brand">
+                <span class="brand-mark"><img src="~/admin/img/logo-160.png" alt="" width="44" height="44" /></span>
+                <span>
+                    <span class="brand-name">connect<em>guru</em></span>
+                    <span class="brand-sub" style="display:block">Admin studio</span>
+                </span>
+            </div>
+            <img class="login-guru" src="~/admin/img/logo-cutout.webp" alt="ConnectGuru mascot" width="400" height="400" />
+            <h1>Every <em>connection,</em> at a glance.</h1>
+            <p>Customers, companies, requirements, responses, payments: the whole ConnectGuru marketplace in one calm place.</p>
+            <div class="marquee" aria-hidden="true">
+                <div class="marquee-track">
+                    @foreach (var w in words.Concat(words)) { <span>@w</span> }
+                </div>
+            </div>
+        </section>
+
+        <section class="login-form">
+            <form class="login-card" method="post" action="/admin/login" autocomplete="on">
+                <div class="eyebrow">Administrators only</div>
+                <h2>Welcome back</h2>
+                <p class="lede">Sign in with your ConnectGuru admin account.</p>
+
+                @if (ViewBag.Error is string err)
+                {
+                    <div class="login-err" role="alert">@err</div>
+                }
+
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+
+                <label for="identifier">Email or phone number</label>
+                <input class="input" id="identifier" name="identifier" type="text" value="@ViewBag.Identifier" placeholder="admin@connectguru.in" autocomplete="username" required autofocus />
+
+                <label for="password">Password</label>
+                <div class="pw-field">
+                    <input class="input" id="password" name="password" type="password" placeholder="••••••••" autocomplete="current-password" required />
+                    <button class="btn ghost sm" type="button" data-reveal="password">Show</button>
+                </div>
+
+                <button class="btn accent" type="submit">Sign in <svg width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+                <p class="login-foot">Only accounts with the <b>Admin</b> role can sign in here. Customers and companies use the mobile app.</p>
+            </form>
+        </section>
+    </div>
+    <script src="~/admin/admin.js" asp-append-version="true"></script>
+</body>
+</html>

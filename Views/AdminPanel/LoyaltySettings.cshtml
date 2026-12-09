@@ -1,0 +1,71 @@
+@model List<Connect_Guru.Models.Loyalty.LoyaltySetting>
+@using Connect_Guru.Services.Loyalty
+@{
+    ViewBag.Title = "Loyalty settings";
+    var map = Model.ToDictionary(s => s.SettingKey, StringComparer.OrdinalIgnoreCase);
+    var groups = new (string Title, string Note, (string Key, string Label, string Unit, string Hint)[] Items)[]
+    {
+        ("Approval timeline & point locking", "PDF p.4 — final policy: 48 h action window, points locked 48 h.", new[]
+        {
+            ("PointLockHours", "Points locked for", "hours", "Points can't be redeemed during this time."),
+            ("MerchantActionWindowHours", "Merchant can review / correct / roll back for", "hours", "Points never unlock while this window is open."),
+            ("AutoApproveAfterHours", "Auto-approve after", "hours", "Claims with no merchant action are approved automatically."),
+        }),
+        ("Point lifecycle", "PDF p.6 — each batch expires 3 months after credit; remind before expiry.", new[]
+        {
+            ("PointExpiryMonths", "Points expire after", "months", ""),
+            ("ExpiryReminderDays", "Send “expiring soon” reminder", "days before", "0 = no reminder."),
+            ("PointValueInRupees", "1 point is worth", "₹", "Shown to customers; used for dues when a rule has no commission. PLACEHOLDER until the BRD fixes it."),
+        }),
+        ("Claims & fraud", "PDF p.10 — fraud checks and duplicate-claim prevention.", new[]
+        {
+            ("MinBillAmount", "Minimum bill to earn points", "₹", "A rule's own minimum overrides this."),
+            ("MaxClaimsPerUserPerMerchantPerDay", "Max claims per customer per merchant per day", "claims", ""),
+        }),
+        ("New merchant defaults", "PDF p.5 — e.g. ₹2,000 amount limit, 7-day settlement cycle.", new[]
+        {
+            ("DefaultMerchantAmountLimit", "Default amount limit", "₹", ""),
+            ("DefaultSettlementCycleDays", "Default settlement cycle", "days", ""),
+        }),
+    };
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Loyalty &amp; Rewards</div>
+        <h1 class="h1">Loyalty <em>settings</em></h1>
+        <p class="lede">Programme-wide rules. Changes apply to claims made from now on; existing claims keep the lock and review times they were created with.</p>
+    </div>
+</div>
+<form method="post" asp-antiforgery="true" action="/admin/loyalty/settings">
+    <input type="hidden" name="__hasScratch" value="1" />
+    <div class="grid g-12 g-start">
+        @foreach (var g in groups)
+        {
+            <section class="card card-pad span-6">
+                <h2 class="h2">@g.Title</h2>
+                <p class="muted" style="margin:4px 0 16px;font-size:13px">@g.Note</p>
+                <div class="form">
+                    @foreach (var (key, label, unit, hint) in g.Items)
+                    {
+                        var rule = LoyaltySettingsService.Rules[key];
+                        <div>
+                            <label class="lbl" for="s-@key">@label</label>
+                            <div style="display:flex;gap:8px;align-items:center">
+                                <input class="input" id="s-@key" name="@key" type="number" min="@rule.Min" max="@rule.Max" step="@(rule.Integer ? "1" : "0.01")"
+                                       value="@(map.TryGetValue(key, out var s) ? s.SettingValue : "")" required style="max-width:180px" />
+                                <span class="muted">@unit</span>
+                            </div>
+                            @if (hint.Length > 0) { <div class="hint">@hint</div> }
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+        <section class="card card-pad span-6">
+            <h2 class="h2">Gamification</h2>
+            <p class="muted" style="margin:4px 0 16px;font-size:13px">PDF p.6 — digital scratch card with bonus points after each claim (up to 5 % of the points, max 50).</p>
+            <label class="check"><input type="checkbox" name="ScratchCardEnabled" value="1" checked="@(map.TryGetValue("ScratchCardEnabled", out var sc) && sc.SettingValue == "1")" /> Give a scratch card with every claim</label>
+        </section>
+    </div>
+    <div style="margin-top:18px;display:flex;gap:10px"><button class="btn accent" type="submit">Save settings</button><a class="btn" href="/admin/loyalty/settings">Discard changes</a></div>
+</form>

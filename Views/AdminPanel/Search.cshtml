@@ -1,0 +1,45 @@
+@model SearchVm
+@{
+    ViewBag.Title = "Search";
+    ViewBag.SearchQ = Model.Query;
+    var total = Model.Users.Count + Model.Businesses.Count + Model.Demands.Count;
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Search</div>
+        <h1 class="h1">@if (string.IsNullOrWhiteSpace(Model.Query)) { <span>Search <em>everything</em></span> } else { <span>Results for <em>“@Model.Query”</em></span> }</h1>
+        <p class="lede">@(string.IsNullOrWhiteSpace(Model.Query) ? "Type a name, phone number, email, city, company or requirement title in the search box above. You can also type an id like #12." : $"{total} matches across people, companies and requirements.")</p>
+    </div>
+</div>
+@if (!string.IsNullOrWhiteSpace(Model.Query) && total == 0)
+{
+    <div class="card"><partial name="_Empty" model="@(("i-search", "Nothing found", "Try a shorter word, a phone number, or a city."))" /></div>
+}
+@if (Model.Users.Count > 0)
+{
+    <section class="result-group">
+        <h2 class="h2" style="margin-bottom:12px">People <span class="muted">· @Model.Users.Count</span></h2>
+        <div class="card"><ul class="list">
+            @foreach (var u in Model.Users)
+            {
+                <li><span class="av round" style="--h:@AdminUi.Hue(u.UserId)">@AdminUi.Initials(AdminUi.Name(u.FullName, u.PhoneNumber))</span>
+                    <a class="grow" href="/admin/customers/@u.UserId"><span class="title">@AdminUi.Name(u.FullName, "Unnamed (OTP sign-up)")</span><span class="sub">@u.PhoneNumber · @(string.IsNullOrEmpty(u.Email) ? "no email" : u.Email) · @(u.City ?? "")</span></a>
+                    <span class="pill plain @(u.Role == "Business" ? "violet" : u.Role == "Admin" ? "accent" : "blue")">@AdminUi.RoleLabel(u.Role)</span></li>
+            }
+        </ul></div>
+    </section>
+}
+@if (Model.Businesses.Count > 0)
+{
+    <section class="result-group">
+        <h2 class="h2" style="margin-bottom:12px">Companies <span class="muted">· @Model.Businesses.Count</span></h2>
+        <div class="board">@foreach (var b in Model.Businesses) { <partial name="_BizPin" model="b" /> }</div>
+    </section>
+}
+@if (Model.Demands.Count > 0)
+{
+    <section class="result-group">
+        <h2 class="h2" style="margin-bottom:12px">Requirements <span class="muted">· @Model.Demands.Count</span></h2>
+        <div class="board">@foreach (var d in Model.Demands) { <partial name="_DemandPin" model="d" /> }</div>
+    </section>
+}

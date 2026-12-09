@@ -1,0 +1,137 @@
+@{
+    var path = Context.Request.Path.Value?.TrimEnd('/') ?? "";
+    bool On(string p) => p == "/admin" ? path == "/admin" : path.StartsWith(p);
+    var pending = ViewBag.PendingCount is int pc ? pc : 0;
+    var ln = ViewBag.LoyaltyNav as Connect_Guru.Services.Loyalty.LoyaltyAdminService.NavCounts;
+    bool OnExact(string p) => path == p;
+    var adminName = User.Identity?.Name ?? "Admin";
+    var flash = TempData["flash"] as string;
+    var flashTone = TempData["flashTone"] as string ?? "ok";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>@(ViewBag.Title is string t && t.Length > 0 ? t + " · " : "")ConnectGuru Admin</title>
+    <link rel="icon" type="image/png" href="~/admin/img/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/admin/admin.css" asp-append-version="true" />
+    <script>
+        try { var t = localStorage.getItem("cg-theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) { }
+    </script>
+</head>
+<body>
+    <partial name="_Icons" />
+    <div class="shell">
+        <aside class="side" aria-label="Main navigation">
+            <a class="brand" href="/admin">
+                <span class="brand-mark"><img src="~/admin/img/logo-160.png" alt="" width="44" height="44" /></span>
+                <span>
+                    <span class="brand-name">connect<em>guru</em></span>
+                    <span class="brand-sub" style="display:block">Admin studio</span>
+                </span>
+            </a>
+
+            <nav class="nav">
+                <a href="/admin" class="@(On("/admin") ? "on" : "")"><svg><use href="#i-home" /></svg>Overview</a>
+                <a href="/admin/activity" class="@(On("/admin/activity") ? "on" : "")"><svg><use href="#i-pulse" /></svg>Live activity</a>
+
+                <div class="nav-label">People</div>
+                <a href="/admin/customers" class="@(On("/admin/customers") ? "on" : "")"><svg><use href="#i-users" /></svg>Customers</a>
+                <a href="/admin/companies" class="@(On("/admin/companies") ? "on" : "")"><svg><use href="#i-building" /></svg>Companies
+                    @if (pending > 0) { <span class="count" title="Waiting for approval">@pending</span> }
+                </a>
+
+                <div class="nav-label">Marketplace</div>
+                <a href="/admin/requirements" class="@(On("/admin/requirements") ? "on" : "")"><svg><use href="#i-clipboard" /></svg>Requirements</a>
+                <a href="/admin/responses" class="@(On("/admin/responses") ? "on" : "")"><svg><use href="#i-reply" /></svg>Responses</a>
+                <a href="/admin/inquiries" class="@(On("/admin/inquiries") ? "on" : "")"><svg><use href="#i-inbox" /></svg>Inquiries</a>
+                <a href="/admin/reviews" class="@(On("/admin/reviews") ? "on" : "")"><svg><use href="#i-star" /></svg>Reviews</a>
+
+                <div class="nav-label">Business</div>
+                <a href="/admin/payments" class="@(On("/admin/payments") ? "on" : "")"><svg><use href="#i-card" /></svg>Payments</a>
+                <a href="/admin/plans" class="@(On("/admin/plans") ? "on" : "")"><svg><use href="#i-sparkle" /></svg>Subscription plans</a>
+                <a href="/admin/categories" class="@(On("/admin/categories") ? "on" : "")"><svg><use href="#i-grid" /></svg>Categories</a>
+                <a href="/admin/ads" class="@(On("/admin/ads") ? "on" : "")"><svg><use href="#i-megaphone" /></svg>Advertisements</a>
+
+                <div class="nav-label">Loyalty &amp; Rewards</div>
+                <a href="/admin/loyalty" class="@(OnExact("/admin/loyalty") ? "on" : "")"><svg><use href="#i-sparkle" /></svg>Rewards overview</a>
+                <a href="/admin/loyalty/claims" class="@(On("/admin/loyalty/claims") ? "on" : "")"><svg><use href="#i-check" /></svg>Reward claims
+                    @if (ln?.ToReview > 0) { <span class="count" title="Inside the merchant review window">@ln.ToReview</span> }
+                </a>
+                <a href="/admin/loyalty/merchants" class="@(On("/admin/loyalty/merchants") ? "on" : "")"><svg><use href="#i-building" /></svg>Merchants &amp; dues</a>
+                <a href="/admin/loyalty/settlements" class="@(On("/admin/loyalty/settlements") ? "on" : "")"><svg><use href="#i-rupee" /></svg>Settlements</a>
+                <a href="/admin/loyalty/rewards" class="@(On("/admin/loyalty/rewards") ? "on" : "")"><svg><use href="#i-box" /></svg>Rewards marketplace</a>
+                <a href="/admin/loyalty/redemptions" class="@(On("/admin/loyalty/redemptions") ? "on" : "")"><svg><use href="#i-tag" /></svg>Redemptions
+                    @if (ln?.ToFulfil > 0) { <span class="count" title="Waiting to be fulfilled">@ln.ToFulfil</span> }
+                </a>
+                <a href="/admin/loyalty/wallets" class="@(On("/admin/loyalty/wallets") ? "on" : "")"><svg><use href="#i-card" /></svg>Wallets</a>
+                <a href="/admin/loyalty/rules" class="@(On("/admin/loyalty/rules") ? "on" : "")"><svg><use href="#i-pulse" /></svg>Reward rules</a>
+                <a href="/admin/loyalty/fraud" class="@(On("/admin/loyalty/fraud") ? "on" : "")"><svg><use href="#i-alert" /></svg>Fraud monitor
+                    @if (ln?.OpenFraud > 0) { <span class="count" title="Open flags">@ln.OpenFraud</span> }
+                </a>
+                <a href="/admin/loyalty/settings" class="@(On("/admin/loyalty/settings") ? "on" : "")"><svg><use href="#i-key" /></svg>Loyalty settings</a>
+                <a href="/admin/loyalty/audit" class="@(On("/admin/loyalty/audit") ? "on" : "")"><svg><use href="#i-lock" /></svg>Audit log</a>
+
+                <div class="nav-label">Help</div>
+                <a href="/admin/support" class="@(On("/admin/support") ? "on" : "")"><svg><use href="#i-chat" /></svg>Support tickets
+                    @if (ln?.OpenTickets > 0) { <span class="count" title="Open tickets">@ln.OpenTickets</span> }
+                </a>
+            </nav>
+
+            <div class="side-foot">
+                <span class="av round" style="--h:@AdminUi.Hue(adminName)">@AdminUi.Initials(adminName)</span>
+                <div class="who"><b>@adminName</b><span>Administrator</span></div>
+                <form method="post" asp-antiforgery="true" action="/admin/logout" class="inline">
+                    <button class="icon-btn" type="submit" title="Sign out" aria-label="Sign out"><svg><use href="#i-logout" /></svg></button>
+                </form>
+            </div>
+        </aside>
+
+        <div class="main">
+            <header class="top">
+                <button class="icon-btn menu-btn" type="button" data-nav-toggle aria-label="Open menu"><svg><use href="#i-menu" /></svg></button>
+                <div class="crumbs">
+                    <a href="/admin">ConnectGuru</a>
+                    @if (ViewBag.Crumb is string crumbParent && crumbParent.Length > 0)
+                    {
+                        <span>/</span><a href="@ViewBag.CrumbUrl">@crumbParent</a>
+                    }
+                    @if (ViewBag.Title is string tt && tt.Length > 0)
+                    {
+                        <span>/</span><b>@tt</b>
+                    }
+                </div>
+                <form class="search" action="/admin/search" method="get" role="search">
+                    <svg><use href="#i-search" /></svg>
+                    <input name="q" type="search" placeholder="Search people, companies, requirements…" value="@(ViewBag.SearchQ as string)" aria-label="Search" autocomplete="off" />
+                    <kbd>⌘K</kbd>
+                </form>
+                <button class="icon-btn" type="button" data-theme-toggle title="Light / dark" aria-label="Toggle light or dark theme">
+                    <svg class="theme-sun"><use href="#i-sun" /></svg>
+                </button>
+            </header>
+
+            <main class="content">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(flash))
+    {
+        <div class="toast @(flashTone == "error" ? "error" : "")" role="status">
+            <span class="tick"><svg><use href="#@(flashTone == "error" ? "i-x" : "i-check")" /></svg></span>
+            <span>@flash</span>
+            <button type="button" aria-label="Dismiss">×</button>
+        </div>
+    }
+
+    @await RenderSectionAsync("Scripts", required: false)
+    <script src="~/admin/admin.js" asp-append-version="true"></script>
+</body>
+</html>

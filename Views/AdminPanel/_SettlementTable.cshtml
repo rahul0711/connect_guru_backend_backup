@@ -1,0 +1,30 @@
+@model (List<Connect_Guru.Models.Loyalty.MerchantSettlement> Items, bool ShowMerchant)
+<div class="card">
+    @if (Model.Items.Count == 0)
+    {
+        <partial name="_Empty" model="@(("i-rupee", "No settlements yet", "Merchants pay their dues in the app through Razorpay."))" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="t">
+                <thead><tr><th>Settlement</th>@if (Model.ShowMerchant) { <th>Merchant</th> }<th class="num">Amount</th><th class="num">Claims</th><th>Razorpay order</th><th>Payment id</th><th>Date</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var s in Model.Items)
+                    {
+                        <tr>
+                            <td class="mono nowrap"><b>@s.SettlementRef</b></td>
+                            @if (Model.ShowMerchant) { <td class="nowrap"><a href="/admin/loyalty/merchants/@s.BusinessId">@s.BusinessName</a></td> }
+                            <td class="num nowrap"><b>@AdminUi.Money(s.Amount)</b></td>
+                            <td class="num">@s.TransactionCount</td>
+                            <td class="mono">@(s.GatewayOrderId ?? "—")</td>
+                            <td class="mono">@(s.GatewayPaymentId ?? "—")</td>
+                            <td class="nowrap">@AdminUi.DateTimeText(s.PaidAt ?? s.CreatedAt)</td>
+                            <td>@AdminUi.Pill(s.Status)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

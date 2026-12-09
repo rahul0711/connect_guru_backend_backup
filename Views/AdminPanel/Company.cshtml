@@ -1,0 +1,293 @@
+@model BusinessDetailVm
+@{
+    var b = Model.Business;
+    var r = Model.Row;
+    ViewBag.Title = b.BusinessName;
+    ViewBag.Crumb = "Companies"; ViewBag.CrumbUrl = "/admin/companies";
+    var imgs = Model.Images.Select(i => AdminUi.Img(i)!).ToList();
+    var activeSub = Model.Subscriptions.FirstOrDefault(s => s.Status == "Active");
+    var paid = Model.Payments.Where(p => p.Status == "Success").Sum(p => p.Amount);
+    var breakdown = Enumerable.Range(1, 5).ToDictionary(n => n, n => Model.Reviews.Count(x => x.Rating == n));
+    var maxB = Math.Max(1, breakdown.Values.DefaultIfEmpty(0).Max());
+}
+
+@if (imgs.Count > 0)
+{
+    <div class="cover-strip @(imgs.Count == 1 ? "n1" : imgs.Count == 2 ? "n2" : "")">
+        @foreach (var src in imgs.Take(5)) { <img src="@src" alt="" loading="lazy" onerror="this.style.visibility='hidden'" /> }
+    </div>
+}
+
+<div class="card profile-hero" style="margin-bottom:18px">
+    <span class="av lg" style="--h:@AdminUi.Hue(b.BusinessId)">@AdminUi.Initials(b.BusinessName)</span>
+    <div style="min-width:0">
+        <div class="eyebrow">@(r.Categories ?? "No category") · #@b.BusinessId</div>
+        <h1 class="h1" style="margin:4px 0 2px">@b.BusinessName</h1>
+        <div class="meta">
+            @AdminUi.Pill(b.Status)
+            @if (r.IsPro) { <span class="pill pro">★ @r.PlanName</span> } else { <span class="pill plain">@(r.PlanName ?? "No plan")</span> }
+            <span>@AdminUi.Stars(r.Rating) <b>@(r.ReviewCount > 0 ? r.Rating.ToString("0.0") : "No")</b> <span class="muted">(@r.ReviewCount reviews)</span></span>
+            <span><svg><use href="#i-pin" /></svg>@b.City, @b.State</span>
+            <span><svg><use href="#i-user" /></svg>Owner <a href="/admin/customers/@b.OwnerUserId"><b>&nbsp;@AdminUi.Name(r.OwnerName)</b></a></span>
+        </div>
+    </div>
+    <div class="actions">
+        @if (b.Status != "Approved")
+        {
+            <form method="post" asp-antiforgery="true" action="/admin/companies/@b.BusinessId/approve" class="inline">
+                <button class="btn good" type="submit"><svg><use href="#i-check" /></svg>@(b.Status == "Pending" ? "Approve" : "Re-approve")</button>
+            </form>
+        }
+        @if (b.Status == "Pending" || b.Status == "Approved")
+        {
+            <button class="btn danger" type="button" data-open="dlg-reject"><svg><use href="#i-x" /></svg>Reject</button>
+        }
+        @if (b.Status == "Approved")
+        {
+            <form method="post" asp-antiforgery="true" action="/admin/companies/@b.BusinessId/suspend" class="inline" data-confirm="Suspend @b.BusinessName? It will be hidden from the app until you approve it again.">
+                <button class="btn" type="submit"><svg><use href="#i-pause" /></svg>Suspend</button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(b.RejectionReason) && b.Status != "Approved")
+{
+    <div class="notice"><svg><use href="#i-alert" /></svg><div><b>@b.Status:</b> @b.RejectionReason @if (Model.ApprovedByName != null) { <span class="muted">· by @Model.ApprovedByName</span> }</div></div>
+}
+
+<div class="statgrid" style="margin-bottom:18px">
+    <div><b>@AdminUi.Num(Model.Views30)</b><span>Profile views · 30 days</span></div>
+    <div><b>@AdminUi.Num(Model.ViewsTotal)</b><span>Views all-time</span></div>
+    <div><b>@r.ResponseCount</b><span>Requirement responses</span></div>
+    <div><b>@r.InquiryCount</b><span>Inquiries received</span></div>
+    <div><b>@r.FollowerCount</b><span>Followers</span></div>
+    <div><b>@Model.Saves</b><span>Saved by users</span></div>
+    <div><b>@AdminUi.Money(paid, compact: true)</b><span>Paid to ConnectGuru</span></div>
+</div>
+
+<div class="grid g-12">
+    <div class="span-8 keep">
+        <div class="tabs" data-tabs role="tablist">
+            <button data-tab="about" role="tab">About</button>
+            <button data-tab="responses" role="tab">Responses <span class="n">@Model.Responses.Count</span></button>
+            <button data-tab="inquiries" role="tab">Inquiries <span class="n">@Model.Inquiries.Count</span></button>
+            <button data-tab="reviews" role="tab">Reviews <span class="n">@Model.Reviews.Count</span></button>
+            <button data-tab="catalog" role="tab">Services &amp; products <span class="n">@(Model.Services.Count + Model.Products.Count)</span></button>
+            <button data-tab="billing" role="tab">Plan &amp; payments <span class="n">@Model.Payments.Count</span></button>
+            <button data-tab="followers" role="tab">Followers <span class="n">@Model.Followers.Count</span></button>
+        </div>
+
+        <div class="tab-panel" data-panel="about">
+            <div class="card card-pad stack">
+                <div>
+                    <div class="eyebrow" style="margin-bottom:8px">Description</div>
+                    @if (string.IsNullOrWhiteSpace(b.Description)) { <p class="muted" style="margin:0">No description provided.</p> }
+                    else { <blockquote class="quote">@b.Description</blockquote> }
+                </div>
+                @if (imgs.Count > 0)
+                {
+                    <div>
+                        <div class="eyebrow" style="margin-bottom:10px">Photos (@imgs.Count)</div>
+                        <div class="gallery">@foreach (var src in imgs) { <a href="@src" target="_blank" rel="noopener"><img src="@src" alt="" loading="lazy" /></a> }</div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="tab-panel" data-panel="responses">
+            <partial name="_ResponseTable" model="@((Model.Responses, "business"))" />
+        </div>
+
+        <div class="tab-panel" data-panel="inquiries">
+            <partial name="_InquiryTable" model="@((Model.Inquiries, "business"))" />
+        </div>
+
+        <div class="tab-panel" data-panel="reviews">
+            <div class="card card-pad">
+                @if (Model.Reviews.Count == 0)
+                {
+                    <partial name="_Empty" model="@(("i-star", "No reviews yet", "Reviews from customers will show here."))" />
+                }
+                else
+                {
+                    <div style="display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:center;margin-bottom:10px">
+                        <div style="text-align:center">
+                            <div style="font-family:var(--serif);font-size:64px;line-height:1">@r.Rating.ToString("0.0")</div>
+                            @AdminUi.Stars(r.Rating)
+                            <div class="muted" style="font-size:12.5px">@r.ReviewCount reviews</div>
+                        </div>
+                        <div class="bars" style="padding:0">
+                            @for (var n = 5; n >= 1; n--)
+                            {
+                                <div class="bar-row"><span>@n ★</span><b>@breakdown[n]</b><div class="track"><div class="fill" style="width:@((breakdown[n] * 100 / maxB))%"></div></div></div>
+                            }
+                        </div>
+                    </div>
+                    @foreach (var rv in Model.Reviews)
+                    {
+                        <div class="review-card">
+                            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                                <span class="av sm round" style="--h:@AdminUi.Hue(rv.UserId)">@AdminUi.Initials(rv.UserName)</span>
+                                <a href="/admin/customers/@rv.UserId"><b>@AdminUi.Name(rv.UserName)</b></a> @AdminUi.Stars(rv.Rating)
+                                <span class="muted" style="margin-left:auto">@AdminUi.Ago(rv.CreatedAt)</span>
+                                <form method="post" asp-antiforgery="true" action="/admin/reviews/@rv.ReviewId/delete" class="inline" data-confirm="Delete this review? This cannot be undone.">
+                                    <button class="btn ghost xs" type="submit" title="Delete review"><svg><use href="#i-trash" /></svg></button>
+                                </form>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(rv.Comment)) { <p>@rv.Comment</p> }
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+
+        <div class="tab-panel" data-panel="catalog">
+            <div class="grid g-12">
+                <section class="card span-6">
+                    <div class="card-head"><h2 class="h2">Services</h2></div>
+                    @if (Model.Services.Count == 0) { <partial name="_Empty" model="@(("i-tag", "No services", "This company hasn't listed services."))" /> }
+                    <ul class="list">
+                        @foreach (var s in Model.Services)
+                        {
+                            <li><span class="av sm" style="--h:@AdminUi.Hue(s.ServiceId + 50)"><svg width="14" height="14"><use href="#i-tag" /></svg></span>
+                                <span class="grow"><span class="title">@s.ServiceName</span><span class="sub">@(s.Description ?? "")</span></span>
+                                <b>@(s.Price.HasValue ? AdminUi.Money(s.Price) : "")</b>
+                                @if (!s.IsActive) { <span class="pill">Hidden</span> }</li>
+                        }
+                    </ul>
+                </section>
+                <section class="card span-6">
+                    <div class="card-head"><h2 class="h2">Products</h2></div>
+                    @if (Model.Products.Count == 0) { <partial name="_Empty" model="@(("i-box", "No products", "This company hasn't added products."))" /> }
+                    <ul class="list">
+                        @foreach (var p in Model.Products)
+                        {
+                            var pimg = AdminUi.Img(p.ImageUrl, "products");
+                            <li>
+                                @if (pimg != null) { <span class="av"><img src="@pimg" alt="" loading="lazy" /></span> }
+                                else { <span class="av" style="--h:@AdminUi.Hue(p.ProductId + 90)"><svg width="16" height="16"><use href="#i-box" /></svg></span> }
+                                <span class="grow"><span class="title">@p.ProductName</span><span class="sub">@(p.Description ?? "")</span></span>
+                                <b>@(p.Price.HasValue ? AdminUi.Money(p.Price) : "")</b>
+                                @if (!p.IsActive) { <span class="pill">Hidden</span> }
+                            </li>
+                        }
+                    </ul>
+                </section>
+            </div>
+        </div>
+
+        <div class="tab-panel" data-panel="billing">
+            <div class="stack">
+                <div class="card">
+                    <div class="card-head"><h2 class="h2">Subscriptions</h2></div>
+                    <div class="table-wrap" style="padding-top:12px">
+                        <table class="t">
+                            <thead><tr><th>Plan</th><th class="num">Price</th><th>Start</th><th>End</th><th>Status</th></tr></thead>
+                            <tbody>
+                                @foreach (var s in Model.Subscriptions)
+                                {
+                                    <tr><td><b>@s.PlanName</b></td><td class="num">@AdminUi.Money(s.Price)</td><td>@AdminUi.Date(s.StartDate)</td><td>@AdminUi.Date(s.EndDate)</td><td>@AdminUi.Pill(s.Status)</td></tr>
+                                }
+                                @if (Model.Subscriptions.Count == 0) { <tr><td colspan="5" class="muted">No subscriptions.</td></tr> }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-head"><h2 class="h2">Payments</h2></div>
+                    <div class="table-wrap" style="padding-top:12px">
+                        <table class="t">
+                            <thead><tr><th>Date</th><th>Plan</th><th class="num">Amount</th><th>Razorpay order</th><th>Payment id</th><th>Status</th></tr></thead>
+                            <tbody>
+                                @foreach (var p in Model.Payments)
+                                {
+                                    <tr><td class="nowrap">@AdminUi.DateTimeText(p.PaidAt ?? p.CreatedAt)</td><td>@(p.PlanName ?? "—")</td><td class="num"><b>@AdminUi.Money(p.Amount)</b></td>
+                                        <td class="mono">@(p.OrderId ?? "—")</td><td class="mono">@(p.GatewayPaymentId ?? "—")</td><td>@AdminUi.Pill(p.Status)</td></tr>
+                                }
+                                @if (Model.Payments.Count == 0) { <tr><td colspan="6" class="muted">No payments yet.</td></tr> }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-panel" data-panel="followers">
+            <div class="card">
+                @if (Model.Followers.Count == 0) { <partial name="_Empty" model="@(("i-heart", "No followers yet", "People who follow this company appear here."))" /> }
+                <ul class="list">
+                    @foreach (var f in Model.Followers)
+                    {
+                        <li><span class="av round" style="--h:@AdminUi.Hue(f.UserId)">@AdminUi.Initials(f.FullName)</span>
+                            <a class="grow" href="/admin/customers/@f.UserId"><span class="title">@AdminUi.Name(f.FullName)</span><span class="sub">@(f.City ?? "") · @f.PhoneNumber</span></a></li>
+                    }
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <aside class="span-4 keep stack">
+        @{ var bl = ViewBag.Loyalty as Connect_Guru.Services.Loyalty.BusinessLoyalty; }
+        @if (bl != null)
+        {
+            <section class="card card-pad">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px">
+                    <h2 class="h2">Connect Guru rewards</h2>
+                    @if (bl.Account is { IsEnrolled: true } acc) { @AdminUi.Pill(acc.LoyaltyStatus) } else { <span class="pill plain">Not enrolled</span> }
+                </div>
+                @if (bl.Account is { IsEnrolled: true } ac)
+                {
+                    <p style="margin:0">Dues <b>@AdminUi.Money(ac.OutstandingAmount)</b> of @AdminUi.Money(ac.AmountLimit) · @ac.SettlementCycleDays-day cycle</p>
+                    <p class="muted" style="margin:4px 0 10px;font-size:13px">@bl.PendingReview claim(s) in review · @bl.QrCodes.Count(q => q.IsActive) active QR</p>
+                    <a class="btn sm" href="/admin/loyalty/merchants/@b.BusinessId">Open rewards account →</a>
+                }
+                else if (b.Status == "Approved")
+                {
+                    <p class="muted" style="margin:0 0 10px;font-size:13px">Customers can't earn points here yet.</p>
+                    <form method="post" asp-antiforgery="true" action="/admin/loyalty/merchants/enroll">
+                        <input type="hidden" name="businessId" value="@b.BusinessId" />
+                        <button class="btn sm accent" type="submit">Enroll with default limits</button>
+                    </form>
+                }
+                else { <p class="muted" style="margin:0;font-size:13px">Approve the company first to enroll it.</p> }
+            </section>
+        }
+        <section class="card">
+            <div class="card-head"><h2 class="h2">Contact &amp; details</h2></div>
+            <dl class="dl">
+                <dt>Phone</dt><dd class="mono"><a href="tel:@b.PhoneNumber">@b.PhoneNumber</a></dd>
+                <dt>WhatsApp</dt><dd class="mono">@(string.IsNullOrEmpty(b.WhatsAppNumber) ? "—" : b.WhatsAppNumber)</dd>
+                <dt>Email</dt><dd><a href="mailto:@b.Email">@b.Email</a></dd>
+                <dt>Website</dt><dd>@if (string.IsNullOrEmpty(b.Website)) { <span>—</span> } else { <a href="@(b.Website.StartsWith("http") ? b.Website : "https://" + b.Website)" target="_blank" rel="noopener">@b.Website</a> }</dd>
+                <dt>Address</dt><dd>@b.Address, @b.City, @b.State @b.Pincode, @b.Country</dd>
+                <dt>Hours</dt><dd>@AdminUi.Hours(b.OpeningTime, b.ClosingTime, b.WorkingDays)</dd>
+                <dt>Map</dt><dd>@if (b.Latitude.HasValue && b.Longitude.HasValue) { <a href="https://maps.google.com/?q=@b.Latitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),@b.Longitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)" target="_blank" rel="noopener">Open in Google Maps ↗</a> } else { <span>—</span> }</dd>
+                <dt>Listed</dt><dd>@AdminUi.DateTimeText(b.CreatedAt)</dd>
+                <dt>Approved</dt><dd>@(b.ApprovedAt.HasValue ? AdminUi.Date(b.ApprovedAt) + (Model.ApprovedByName != null ? " · " + Model.ApprovedByName : "") : "—")</dd>
+                <dt>Plan</dt><dd>@(activeSub != null ? $"{activeSub.PlanName} · until {AdminUi.Date(activeSub.EndDate)}" : "—")</dd>
+            </dl>
+        </section>
+        <section class="card">
+            <div class="card-head"><h2 class="h2">Owner</h2></div>
+            <ul class="list">
+                <li><span class="av round" style="--h:@AdminUi.Hue(b.OwnerUserId)">@AdminUi.Initials(r.OwnerName)</span>
+                    <a class="grow" href="/admin/customers/@b.OwnerUserId"><span class="title">@AdminUi.Name(r.OwnerName)</span><span class="sub">See everything this person did →</span></a></li>
+            </ul>
+        </section>
+    </aside>
+</div>
+
+<dialog class="modal" id="dlg-reject">
+    <form method="post" asp-antiforgery="true" action="/admin/companies/@b.BusinessId/reject">
+        <div class="m-body">
+            <h3>Reject this listing?</h3>
+            <p>@b.BusinessName will be hidden from the app and the owner gets a notification with your reason.</p>
+            <textarea class="input" name="reason" rows="3" maxlength="500" required placeholder="e.g. Documents incomplete, please add a valid address"></textarea>
+        </div>
+        <div class="m-foot">
+            <button class="btn" type="button" data-close>Cancel</button>
+            <button class="btn danger" type="submit" style="background:var(--red);color:#fff;border-color:var(--red)">Reject listing</button>
+        </div>
+    </form>
+</dialog>

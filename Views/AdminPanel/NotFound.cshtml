@@ -1,0 +1,5 @@
+@{ ViewBag.Title = ViewBag.Title ?? "Not found"; }
+<div class="card" style="max-width:560px;margin:40px auto">
+    <partial name="_Empty" model="@(("i-search", (string)ViewBag.Title, "It may have been deleted, or the link is wrong."))" />
+    <div style="text-align:center;padding:0 0 28px"><a class="btn" href="/admin"><svg><use href="#i-back" /></svg>Back to overview</a></div>
+</div>

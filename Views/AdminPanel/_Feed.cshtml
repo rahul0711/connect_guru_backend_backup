@@ -1,0 +1,78 @@
+@model (List<ActivityItem> Items, bool Big)
+@{
+    string Icon(string k) => k switch
+    {
+        "signup" => "i-userplus", "business" => "i-building", "demand" => "i-clipboard", "response" => "i-reply",
+        "review" => "i-star", "inquiry" => "i-inbox", "payment" => "i-rupee", "comment" => "i-chat", "follow" => "i-heart", _ => "i-pulse",
+    };
+}
+@if (Model.Items.Count == 0)
+{
+    <partial name="_Empty" model="@(("i-pulse", "Nothing yet", "Activity shows up here as soon as people use the app."))" />
+}
+else
+{
+    <ul class="feed @(Model.Big ? "big" : "")">
+        @foreach (var a in Model.Items)
+        {
+            var user = AdminUi.Name(a.UserName);
+            <li>
+                <span class="ico k-@a.Kind"><svg><use href="#@Icon(a.Kind)" /></svg></span>
+                <div class="txt">
+                    @switch (a.Kind)
+                    {
+                        case "signup":
+                            <text>
+                            <a href="/admin/customers/@a.UserId">@user</a> <span>joined as @AdminUi.RoleLabel(a.RefText).ToLowerInvariant()</span>
+                            </text>
+                            break;
+                        case "business":
+                            <text>
+                            <a href="/admin/customers/@a.UserId">@user</a> <span>listed</span> <a href="/admin/companies/@a.BusinessId">@a.BusinessName</a>
+                            @if (!string.IsNullOrEmpty(a.RefText)) { <span class="muted">in @a.RefText</span> }
+                            </text>
+                            break;
+                        case "demand":
+                            <text>
+                            <a href="/admin/customers/@a.UserId">@user</a> <span>posted</span> <a href="/admin/requirements/@a.RefId">“@AdminUi.Truncate(a.RefText, 70)”</a>
+                            </text>
+                            break;
+                        case "response":
+                            <text>
+                            <a href="/admin/companies/@a.BusinessId">@a.BusinessName</a> <span>responded to</span> <a href="/admin/customers/@a.UserId">@user</a>’s
+                            <a href="/admin/requirements/@a.RefId">“@AdminUi.Truncate(a.RefText, 60)”</a>
+                            </text>
+                            break;
+                        case "review":
+                            <text>
+                            <a href="/admin/customers/@a.UserId">@user</a> <span>rated</span> <a href="/admin/companies/@a.BusinessId">@a.BusinessName</a> @AdminUi.Stars(a.RefId ?? 0)
+                            </text>
+                            break;
+                        case "inquiry":
+                            <text>
+                            <a href="/admin/customers/@a.UserId">@user</a> <span>sent an inquiry to</span> <a href="/admin/companies/@a.BusinessId">@a.BusinessName</a>
+                            @if (Model.Big && !string.IsNullOrEmpty(a.RefText)) { <br /><q>@AdminUi.Truncate(a.RefText, 140)</q> }
+                            </text>
+                            break;
+                        case "payment":
+                            <text>
+                            <a href="/admin/companies/@a.BusinessId">@a.BusinessName</a> <span>paid</span> <b>@AdminUi.Money(decimal.TryParse(a.RefText, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var amt) ? amt : 0)</b> <span class="muted">for a plan</span>
+                            </text>
+                            break;
+                        case "comment":
+                            <text>
+                            <a href="/admin/customers/@a.UserId">@user</a> <span>commented on</span> <a href="/admin/requirements/@a.RefId">“@AdminUi.Truncate(a.RefText, 60)”</a>
+                            </text>
+                            break;
+                        case "follow":
+                            <text>
+                            <a href="/admin/customers/@a.UserId">@user</a> <span>started following</span> <a href="/admin/companies/@a.BusinessId">@a.BusinessName</a>
+                            </text>
+                            break;
+                    }
+                </div>
+                <span class="when" title="@AdminUi.DateTimeText(a.At)">@AdminUi.Ago(a.At)</span>
+            </li>
+        }
+    </ul>
+}

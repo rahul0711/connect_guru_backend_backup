@@ -1,0 +1,71 @@
+@model PagedResult<Connect_Guru.Models.Loyalty.Redemption>
+@{
+    ViewBag.Title = "Redemptions";
+    var req = Context.Request;
+    var counts = (Dictionary<string, int>)ViewBag.Counts;
+    string? status = ViewBag.Status;
+    var tabs = new[] { ("", "All"), ("Confirmed", "To fulfil"), ("Fulfilled", "Fulfilled"), ("Cancelled", "Cancelled") };
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Loyalty &amp; Rewards</div>
+        <h1 class="h1">Customer <em>redemptions</em></h1>
+        <p class="lede">Points spent in the marketplace. Voucher codes are delivered instantly; physical, digital and partner rewards wait here until you mark them fulfilled.</p>
+    </div>
+</div>
+<div class="toolbar">
+    <div class="seg">
+        @foreach (var (key, label) in tabs) { <a class="@((status ?? "") == key ? "on" : "")" href="@AdminUi.With(req, ("status", key))">@label <span class="n">@counts.GetValueOrDefault(key)</span></a> }
+    </div>
+    <span class="spacer"></span>
+    <form method="get" class="toolbar" style="margin:0">
+        <input type="hidden" name="status" value="@status" />
+        <label class="field q"><svg><use href="#i-search" /></svg><input name="q" value="@ViewBag.Q" placeholder="Ref, customer, phone, reward" /></label>
+    </form>
+</div>
+<div class="card">
+    @if (Model.Items.Count == 0)
+    {
+        <partial name="_Empty" model="@(("i-tag", "No redemptions", "When customers redeem points, they appear here."))" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="t">
+                <thead><tr><th>Ref</th><th>Customer</th><th>Reward</th><th class="num">Points</th><th>Delivery / code</th><th>When</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var r in Model.Items)
+                    {
+                        <tr>
+                            <td class="mono nowrap"><b>@r.RedemptionRef</b></td>
+                            <td class="nowrap"><a href="/admin/customers/@r.UserId">@AdminUi.Name(r.CustomerName)</a><br /><span class="muted mono" style="font-size:12px">@r.CustomerPhone</span></td>
+                            <td>@r.Quantity × <b>@r.RewardTitle</b><br /><span class="muted" style="font-size:12px">@AdminUi.StatusText(r.FulfilmentType)</span></td>
+                            <td class="num"><b>@AdminUi.Points(r.PointsSpent)</b></td>
+                            <td class="wrap" style="min-width:200px">
+                                @if (r.Codes.Count > 0) { foreach (var c in r.Codes) { <span class="mono">@c.Code@(c.Pin != null ? " · PIN " + c.Pin : "")</span><br /> } }
+                                else if (!string.IsNullOrEmpty(r.DeliveryAddress)) { <span>@r.DeliveryName · <span class="mono">@r.DeliveryPhone</span><br />@r.DeliveryAddress</span> }
+                                else { <span class="muted">—</span> }
+                                @if (!string.IsNullOrEmpty(r.CancelReason)) { <br /><span class="muted">Cancelled: @r.CancelReason</span> }
+                            </td>
+                            <td class="nowrap" title="@AdminUi.DateTimeText(r.CreatedAt)">@AdminUi.Ago(r.CreatedAt)</td>
+                            <td>@AdminUi.Pill(r.Status)</td>
+                            <td class="nowrap">
+                                @if (r.Status == "Confirmed")
+                                {
+                                    <form method="post" asp-antiforgery="true" action="/admin/loyalty/redemptions/@r.RedemptionRef/fulfil" class="inline">
+                                        <button class="btn xs good" type="submit">Mark fulfilled</button>
+                                    </form>
+                                    <form method="post" asp-antiforgery="true" action="/admin/loyalty/redemptions/@r.RedemptionRef/cancel" class="inline" data-confirm="Cancel and refund @r.PointsSpent points to the customer?">
+                                        <input type="hidden" name="reason" value="Cancelled by Connect Guru" />
+                                        <button class="btn xs danger" type="submit">Cancel &amp; refund</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+<partial name="_Pager" model="@((Model.Page, Model.TotalPages, Model.Total, Model.From, Model.To, "redemptions"))" />

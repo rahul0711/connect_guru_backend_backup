@@ -1,0 +1,133 @@
+@model DemandDetailVm
+@{
+    var d = Model.Demand;
+    ViewBag.Title = AdminUi.Truncate(d.Title, 48);
+    ViewBag.Crumb = "Requirements"; ViewBag.CrumbUrl = "/admin/requirements";
+    var imgs = Model.Images.Select(i => AdminUi.Img(i, "demands")!).ToList();
+    var customer = AdminUi.Name(d.UserName);
+}
+
+<div class="grid g-12">
+    <div class="span-8 keep stack">
+        <section class="card card-pad">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+                @AdminUi.Pill(d.Status)
+                <span class="chip"><svg width="13" height="13"><use href="#i-tag" /></svg>@d.CategoryName</span>
+                <span class="chip"><svg width="13" height="13"><use href="#i-pin" /></svg>@d.City, @d.State</span>
+                <span class="muted" style="font-size:13px">#@d.DemandId · posted @AdminUi.Ago(d.CreatedAt)</span>
+            </div>
+            <h1 class="h1">@d.Title</h1>
+            @if (d.Budget.HasValue)
+            {
+                <div style="margin:6px 0 16px"><span class="eyebrow">Budget</span><div style="font-family:var(--serif);font-size:40px;line-height:1;letter-spacing:-.02em">@AdminUi.Money(d.Budget)</div></div>
+            }
+            @if (!string.IsNullOrWhiteSpace(d.Description)) { <blockquote class="quote">@d.Description</blockquote> }
+            @if (imgs.Count > 0)
+            {
+                <div class="gallery" style="margin-top:18px">@foreach (var src in imgs) { <a href="@src" target="_blank" rel="noopener"><img src="@src" alt="" loading="lazy" /></a> }</div>
+            }
+            <div class="pin-stats" style="margin-top:20px;font-size:13.5px">
+                <span><svg><use href="#i-reply" /></svg>@d.ResponseCount responses</span>
+                <span><svg><use href="#i-heart" /></svg>@d.LikeCount likes</span>
+                <span><svg><use href="#i-chat" /></svg>@d.CommentCount comments</span>
+                <span><svg><use href="#i-eye" /></svg>@d.ViewCount companies viewed</span>
+            </div>
+        </section>
+
+        <section>
+            <div class="page-head" style="margin:8px 0 12px"><h2 class="h2">Company responses <span class="muted">· @Model.Responses.Count</span></h2></div>
+            @if (Model.Responses.Count == 0)
+            {
+                <div class="card"><partial name="_Empty" model="@(("i-reply", "No responses yet", "Companies that respond to this requirement will appear here."))" /></div>
+            }
+            else
+            {
+                <div class="stack" style="gap:12px">
+                    @foreach (var r in Model.Responses)
+                    {
+                        <div class="card card-pad" style="padding:16px 18px">
+                            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+                                <span class="av" style="--h:@AdminUi.Hue(r.BusinessId)">@AdminUi.Initials(r.BusinessName)</span>
+                                <div style="min-width:0;flex:1"><a href="/admin/companies/@r.BusinessId"><b>@r.BusinessName</b></a><div class="muted" style="font-size:12.5px">@AdminUi.DateTimeText(r.CreatedAt)</div></div>
+                                @AdminUi.Pill(r.Status)
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(r.Message)) { <p style="margin:12px 0 0;color:var(--ink-2)">@r.Message</p> }
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="card card-pad">
+            <h2 class="h2" style="margin-bottom:6px">Comments <span class="muted">· @Model.Comments.Count</span></h2>
+            @if (Model.Comments.Count == 0)
+            {
+                <p class="muted" style="margin:6px 0 0">No comments on this requirement.</p>
+            }
+            @foreach (var c in Model.Comments)
+            {
+                <div class="comment">
+                    <span class="av sm round" style="--h:@AdminUi.Hue(c.UserId)">@AdminUi.Initials(c.UserName)</span>
+                    <div><a href="/admin/customers/@c.UserId"><b>@AdminUi.Name(c.UserName)</b></a> <span class="muted">· @AdminUi.Ago(c.CreatedAt)</span><p>@c.Comment</p></div>
+                    <form method="post" asp-antiforgery="true" action="/admin/comments/@c.CommentId/hide" class="inline" data-confirm="Remove this comment from the app?">
+                        <button class="btn ghost xs" type="submit" title="Remove comment"><svg><use href="#i-trash" /></svg></button>
+                    </form>
+                </div>
+            }
+        </section>
+    </div>
+
+    <aside class="span-4 keep stack">
+        <section class="card">
+            <div class="card-head"><h2 class="h2">Posted by</h2></div>
+            <ul class="list">
+                <li><span class="av round" style="--h:@AdminUi.Hue(d.UserId)">@AdminUi.Initials(customer)</span>
+                    <a class="grow" href="/admin/customers/@d.UserId"><span class="title">@customer</span><span class="sub">See all their activity →</span></a></li>
+            </ul>
+            <dl class="dl" style="padding-top:4px">
+                <dt>Phone</dt><dd class="mono"><a href="tel:@Model.CustomerPhone">@Model.CustomerPhone</a></dd>
+                <dt>Email</dt><dd>@(string.IsNullOrEmpty(Model.CustomerEmail) ? "—" : Model.CustomerEmail)</dd>
+                <dt>Address</dt><dd>@Model.Address, @d.City, @d.State @Model.Pincode, @Model.Country</dd>
+                <dt>Posted</dt><dd>@AdminUi.DateTimeText(d.CreatedAt)</dd>
+                <dt>Updated</dt><dd>@AdminUi.DateTimeText(Model.UpdatedAt)</dd>
+            </dl>
+        </section>
+
+        <section class="card card-pad">
+            <h2 class="h2" style="margin-bottom:12px">Change status</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                @foreach (var s in new[] { "Open", "Closed", "Cancelled" })
+                {
+                    <form method="post" asp-antiforgery="true" action="/admin/requirements/@d.DemandId/status" class="inline" data-confirm="Mark this requirement as @s?">
+                        <input type="hidden" name="status" value="@s" />
+                        <button class="btn sm @(d.Status == s ? "primary" : "")" type="submit" disabled="@(d.Status == s)">@s</button>
+                    </form>
+                }
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-head"><h2 class="h2">Liked by <span class="muted">· @Model.Likes.Count</span></h2></div>
+            @if (Model.Likes.Count == 0) { <p class="muted" style="padding:8px 22px 18px;margin:0">No likes yet.</p> }
+            <ul class="list">
+                @foreach (var u in Model.Likes.Take(30))
+                {
+                    <li><span class="av sm round" style="--h:@AdminUi.Hue(u.UserId)">@AdminUi.Initials(u.FullName)</span>
+                        <a class="grow" href="/admin/customers/@u.UserId"><span class="title">@AdminUi.Name(u.FullName)</span></a></li>
+                }
+            </ul>
+        </section>
+
+        <section class="card">
+            <div class="card-head"><h2 class="h2">Viewed by companies <span class="muted">· @Model.ViewedBy.Count</span></h2></div>
+            @if (Model.ViewedBy.Count == 0) { <p class="muted" style="padding:8px 22px 18px;margin:0">No company has opened it yet.</p> }
+            <ul class="list">
+                @foreach (var b in Model.ViewedBy.Take(30))
+                {
+                    <li><span class="av sm" style="--h:@AdminUi.Hue(b.BusinessId)">@AdminUi.Initials(b.BusinessName)</span>
+                        <a class="grow" href="/admin/companies/@b.BusinessId"><span class="title">@b.BusinessName</span><span class="sub">@b.City</span></a></li>
+                }
+            </ul>
+        </section>
+    </aside>
+</div>

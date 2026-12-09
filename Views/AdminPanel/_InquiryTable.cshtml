@@ -1,0 +1,37 @@
+@model (List<InquiryRow> Items, string Context)
+<div class="card">
+    @if (Model.Items.Count == 0)
+    {
+        <partial name="_Empty" model="@(("i-inbox", "No inquiries", Model.Context == "business" ? "Nobody has contacted this company through the app yet." : "No inquiries sent yet."))" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="t">
+                <thead><tr>
+                    @if (Model.Context != "customer") { <th>From</th> }
+                    @if (Model.Context != "business") { <th>To company</th> }
+                    <th>Message</th><th>Status</th><th>When</th>
+                </tr></thead>
+                <tbody>
+                    @foreach (var i in Model.Items)
+                    {
+                        <tr>
+                            @if (Model.Context != "customer")
+                            {
+                                <td><div class="who"><span class="av sm round" style="--h:@AdminUi.Hue(i.UserId)">@AdminUi.Initials(i.UserName)</span><div><b><a href="/admin/customers/@i.UserId">@AdminUi.Name(i.UserName)</a></b><span class="mono">@i.UserPhone</span></div></div></td>
+                            }
+                            @if (Model.Context != "business")
+                            {
+                                <td class="nowrap"><a href="/admin/companies/@i.BusinessId"><b>@i.BusinessName</b></a></td>
+                            }
+                            <td class="wrap">@i.Message</td>
+                            <td>@AdminUi.Pill(i.Status)</td>
+                            <td class="nowrap" title="@AdminUi.DateTimeText(i.CreatedAt)">@AdminUi.Ago(i.CreatedAt)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

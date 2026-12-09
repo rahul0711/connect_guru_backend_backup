@@ -1,0 +1,140 @@
+@model Connect_Guru.Services.Loyalty.LoyaltyOverview
+@using System.Text.Json
+@using Connect_Guru.Models.Loyalty
+@{
+    ViewBag.Title = "Rewards overview";
+    var o = Model;
+    var chart = new
+    {
+        daily = new
+        {
+            labels = o.Daily.Select(d => d.Date.ToString("d MMM")),
+            demands = o.Daily.Select(d => d.Credited),     // reuses the pulse chart: orange = points credited
+            responses = o.Daily.Select(d => d.Redeemed),   // green = points redeemed
+            signups = o.Daily.Select(d => d.Claims),       // blue dashed = claims
+            inquiries = o.Daily.Select(_ => 0),
+            names = new string?[] { "Points credited", "Points redeemed", "Claims", null },
+        },
+    };
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Loyalty &amp; Rewards</div>
+        <h1 class="h1">Rewards <em>overview</em></h1>
+        <p class="lede">Customers earn points at partner merchants, points stay locked while merchants verify, and merchants settle their dues in the app.</p>
+    </div>
+    <div class="actions">
+        <a class="btn" href="/admin/loyalty/claims?status=ToReview"><svg><use href="#i-check" /></svg>Claims in review</a>
+        <a class="btn accent" href="/admin/loyalty/merchants">Merchants &amp; dues</a>
+    </div>
+</div>
+
+<section class="kpis">
+    <a class="card kpi" href="/admin/loyalty/claims">
+        <div class="label"><span class="glyph"><svg><use href="#i-check" /></svg></span>Reward claims</div>
+        <div class="value">@AdminUi.Num(o.Claims30)<small>30 days</small></div>
+        <div class="foot"><span>@o.ClaimsToday today · @o.Claims7 this week</span><span class="delta flat">@AdminUi.Money(o.BillTotal30, compact: true) billed</span></div>
+    </a>
+    <a class="card kpi t-green" href="/admin/loyalty/wallets">
+        <div class="label"><span class="glyph"><svg><use href="#i-sparkle" /></svg></span>Points in wallets</div>
+        <div class="value">@AdminUi.Points(o.PointsAvailable + o.PointsLocked)</div>
+        <div class="foot"><span>@AdminUi.Points(o.PointsAvailable) available · @AdminUi.Points(o.PointsLocked) locked</span><span class="delta flat">≈ @AdminUi.Money(o.PointsAvailable * o.PointValue, compact: true)</span></div>
+    </a>
+    <a class="card kpi t-violet" href="/admin/loyalty/merchants">
+        <div class="label"><span class="glyph"><svg><use href="#i-building" /></svg></span>Merchants</div>
+        <div class="value">@o.MerchantsEnrolled<small>@o.MerchantsActive active</small></div>
+        <div class="foot"><span>@o.MerchantsInactive inactive · @o.MerchantsSuspended suspended</span>
+            @if (o.MerchantsInactive > 0) { <span class="delta down">@o.MerchantsInactive paused</span> } else { <span class="delta up">all live</span> }</div>
+    </a>
+    <a class="card kpi t-blue" href="/admin/loyalty/settlements">
+        <div class="label"><span class="glyph"><svg><use href="#i-rupee" /></svg></span>Outstanding dues</div>
+        <div class="value">@AdminUi.Money(o.TotalOutstanding, compact: true)</div>
+        <div class="foot"><span>@AdminUi.Money(o.Settled30, compact: true) settled in 30 days</span></div>
+    </a>
+</section>
+
+<section class="card" style="margin-bottom:18px">
+    <div class="ministats">
+        <a class="ministat" href="/admin/loyalty/claims?status=ToReview"><b>@o.PendingReview</b><span>In merchant review window</span></a>
+        <a class="ministat" href="/admin/loyalty/claims?status=Corrected"><b>@o.Corrected30</b><span>Corrected (30 d)</span></a>
+        <a class="ministat" href="/admin/loyalty/claims?status=RolledBack"><b>@o.RolledBack30</b><span>Rolled back (30 d)</span></a>
+        <a class="ministat" href="/admin/loyalty/redemptions?status=Confirmed"><b>@o.RedemptionsToFulfil</b><span>Redemptions to fulfil</span></a>
+        <a class="ministat" href="/admin/loyalty/fraud"><b>@o.OpenFraudFlags</b><span>Open fraud flags</span></a>
+        <a class="ministat" href="/admin/support"><b>@o.OpenTickets</b><span>Open support tickets</span></a>
+    </div>
+</section>
+
+<div class="grid g-12 g-start" style="margin-bottom:18px">
+    <section class="card span-8">
+        <div class="card-head">
+            <h2 class="h2">Points activity <span class="muted">· last 30 days</span></h2>
+            <div class="legend">
+                <span><i style="background:var(--accent)"></i>Points credited (net)</span>
+                <span><i style="background:var(--green)"></i>Points redeemed</span>
+                <span><i style="background:var(--blue)"></i>Claims</span>
+            </div>
+        </div>
+        <div class="chart-box"><canvas id="chart-pulse" aria-label="Points activity"></canvas></div>
+    </section>
+    <section class="card span-4">
+        <div class="card-head"><h2 class="h2">Points lifecycle</h2></div>
+        <div class="bars">
+            @{
+                var max = Math.Max(1, o.PointsIssued);
+                var rows = new (string Label, long Value, string Color)[]
+                {
+                    ("Issued (lifetime)", o.PointsIssued, "var(--accent)"), ("Redeemed", o.PointsRedeemed, "var(--green)"),
+                    ("Available now", o.PointsAvailable, "var(--blue)"), ("Locked (48 h)", o.PointsLocked, "var(--amber)"),
+                    ("Reversed by merchants", o.PointsReversed, "var(--red)"), ("Expired", o.PointsExpired, "var(--violet)"),
+                };
+            }
+            @foreach (var r in rows)
+            {
+                <div class="bar-row"><span>@r.Label</span><b>@AdminUi.Points(r.Value)</b>
+                    <div class="track"><div class="fill" style="width:@((r.Value * 100.0 / max).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%;background:@r.Color"></div></div></div>
+            }
+            <div class="muted" style="font-size:12.5px">@o.CustomersWithPoints customers hold points · @o.LiveRewards rewards live · 1 point ≈ @AdminUi.Money(o.PointValue)</div>
+        </div>
+    </section>
+</div>
+
+<div class="grid g-12 g-start">
+    <section class="card span-7">
+        <div class="card-head"><h2 class="h2">Latest claims</h2><a class="more" href="/admin/loyalty/claims">All claims →</a></div>
+        @if (o.RecentClaims.Count == 0)
+        {
+            <partial name="_Empty" model="@(("i-check", "No claims yet", "Claims appear when customers scan a merchant QR and tap Get Rewards."))" />
+        }
+        else
+        {
+            <partial name="_ClaimTable" model="@((o.RecentClaims, true))" />
+        }
+    </section>
+    <section class="card span-5">
+        <div class="card-head"><h2 class="h2">Merchants needing attention</h2><a class="more" href="/admin/loyalty/merchants">All →</a></div>
+        @if (o.AtRiskMerchants.Count == 0)
+        {
+            <partial name="_Empty" model="@(("i-check", "All merchants within limits", "Merchants near or over their dues limit show up here."))" />
+        }
+        <ul class="list">
+            @foreach (var m in o.AtRiskMerchants)
+            {
+                var pct = m.AmountLimit <= 0 ? 100 : (int)Math.Min(100, m.OutstandingAmount * 100 / m.AmountLimit);
+                <li>
+                    <span class="av" style="--h:@AdminUi.Hue(m.BusinessId)">@AdminUi.Initials(m.BusinessName)</span>
+                    <a class="grow" href="/admin/loyalty/merchants/@m.BusinessId">
+                        <span class="title">@m.BusinessName</span>
+                        <span class="sub">@AdminUi.Money(m.OutstandingAmount) of @AdminUi.Money(m.AmountLimit) (@pct%) @(m.DueBy.HasValue ? "· due " + AdminUi.Date(m.DueBy) : "")</span>
+                    </a>
+                    @AdminUi.Pill(m.LoyaltyStatus, m.LoyaltyStatus == MerchantStatus.Inactive ? AdminUi.StatusText(m.InactiveReason) : null)
+                </li>
+            }
+        </ul>
+    </section>
+</div>
+
+<script type="application/json" id="chart-data">@Html.Raw(JsonSerializer.Serialize(chart))</script>
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+}

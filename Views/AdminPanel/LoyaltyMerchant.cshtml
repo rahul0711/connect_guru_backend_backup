@@ -1,0 +1,177 @@
+@model Connect_Guru.Services.Loyalty.BusinessLoyalty
+@using Connect_Guru.Models.Loyalty
+@using Connect_Guru.Services.Loyalty
+@{
+    var a = Model.Account!;
+    ViewBag.Title = a.BusinessName;
+    ViewBag.Crumb = "Merchants & dues"; ViewBag.CrumbUrl = "/admin/loyalty/merchants";
+    var pct = a.AmountLimit <= 0 ? (a.OutstandingAmount > 0 ? 100 : 0) : (int)Math.Clamp(a.OutstandingAmount * 100 / a.AmountLimit, 0, 100);
+    var rule = Model.EffectiveRule;
+    var activeQr = Model.QrCodes.Where(q => q.IsActive).ToList();
+}
+
+<div class="card profile-hero" style="margin-bottom:18px">
+    <span class="av lg" style="--h:@AdminUi.Hue(a.BusinessId)">@AdminUi.Initials(a.BusinessName)</span>
+    <div style="min-width:0">
+        <div class="eyebrow">Rewards merchant · #@a.BusinessId</div>
+        <h1 class="h1" style="margin:4px 0 2px">@a.BusinessName</h1>
+        <div class="meta">
+            @AdminUi.Pill(a.LoyaltyStatus, a.LoyaltyStatus == MerchantStatus.Inactive ? "Inactive · " + AdminUi.StatusText(a.InactiveReason) : null)
+            <span>@MerchantService.StatusMessage(a)</span>
+            <a href="/admin/companies/@a.BusinessId">Company profile →</a>
+        </div>
+    </div>
+    <div class="actions">
+        <a class="btn" href="/admin/loyalty/claims?merchant=@a.BusinessId">Claims (@Model.PendingReview in review)</a>
+        @if (a.LoyaltyStatus == MerchantStatus.Suspended)
+        {
+            <form method="post" asp-antiforgery="true" action="/admin/loyalty/merchants/@a.BusinessId/unsuspend" class="inline">
+                <button class="btn good" type="submit"><svg><use href="#i-check" /></svg>Lift suspension</button>
+            </form>
+        }
+        else
+        {
+            <button class="btn danger" type="button" data-open="dlg-suspend"><svg><use href="#i-pause" /></svg>Suspend rewards</button>
+        }
+    </div>
+</div>
+
+<div class="grid g-12 g-start">
+    <div class="span-8 keep stack">
+        <section class="card card-pad">
+            <div style="display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap">
+                <div><div class="eyebrow">Outstanding dues</div><div style="font-family:var(--serif);font-size:42px;font-weight:700;letter-spacing:-.03em">@AdminUi.Money(a.OutstandingAmount)</div></div>
+                <div class="muted" style="text-align:right">Limit <b style="color:var(--ink)">@AdminUi.Money(a.AmountLimit)</b> · room left <b style="color:var(--ink)">@AdminUi.Money(a.RoomLeft)</b><br />
+                    Cycle @a.SettlementCycleDays days @(a.DueBy.HasValue ? "· due by " + AdminUi.DateTimeText(a.DueBy) : "· nothing due")</div>
+            </div>
+            <div class="bar-row" style="margin-top:12px"><div class="track" style="height:12px"><div class="fill" style="width:@pct%;@(pct >= 100 ? "background:var(--red)" : pct >= 80 ? "background:var(--amber)" : "")"></div></div></div>
+            <p class="muted" style="margin:12px 0 0;font-size:13px">Merchants settle only through the app (Razorpay) — no offline collection. Last settled: @AdminUi.DateTimeText(a.LastSettledAt).</p>
+        </section>
+
+        <div class="tabs" data-tabs role="tablist">
+            <button data-tab="claims" role="tab">Recent claims <span class="n">@Model.RecentClaims.Count</span></button>
+            <button data-tab="ledger" role="tab">Dues statement <span class="n">@Model.Ledger.Count</span></button>
+            <button data-tab="settlements" role="tab">Settlements <span class="n">@Model.Settlements.Count</span></button>
+            <button data-tab="history" role="tab">Status history <span class="n">@Model.StatusHistory.Count</span></button>
+        </div>
+        <div class="tab-panel" data-panel="claims">
+            <div class="card">
+                @if (Model.RecentClaims.Count == 0) { <partial name="_Empty" model="@(("i-check", "No claims yet", "Claims appear once customers scan this merchant's QR."))" /> }
+                else { <partial name="_ClaimTable" model="@((Model.RecentClaims, false))" /> }
+            </div>
+        </div>
+        <div class="tab-panel" data-panel="ledger">
+            <div class="card"><div class="table-wrap">
+                <table class="t">
+                    <thead><tr><th>When</th><th>Entry</th><th>Note</th><th class="num">Amount</th><th class="num">Balance</th></tr></thead>
+                    <tbody>
+                        @foreach (var l in Model.Ledger)
+                        {
+                            <tr><td class="nowrap">@AdminUi.DateTimeText(l.CreatedAt)</td><td>@AdminUi.Pill(l.EntryType == "Settlement" ? "Paid" : l.EntryType == "Rollback" ? "Reversed" : l.EntryType == "Correction" ? "Corrected" : "Created", l.EntryType)</td>
+                                <td class="wrap">@l.Note</td><td class="num nowrap" style="color:@(l.Amount < 0 ? "var(--green)" : "var(--ink)")">@(l.Amount > 0 ? "+" : "")@AdminUi.Money(l.Amount)</td><td class="num nowrap"><b>@AdminUi.Money(l.BalanceAfter)</b></td></tr>
+                        }
+                        @if (Model.Ledger.Count == 0) { <tr><td colspan="5" class="muted">No dues yet.</td></tr> }
+                    </tbody>
+                </table>
+            </div></div>
+        </div>
+        <div class="tab-panel" data-panel="settlements">
+            <partial name="_SettlementTable" model="@((Model.Settlements, false))" />
+        </div>
+        <div class="tab-panel" data-panel="history">
+            <div class="card"><ul class="list">
+                @foreach (var h in Model.StatusHistory)
+                {
+                    <li>@AdminUi.Pill(h.NewStatus)<span class="grow"><span class="title">@(h.OldStatus ?? "—") → @h.NewStatus</span><span class="sub">@AdminUi.StatusText(h.Reason) · dues @AdminUi.Money(h.OutstandingAtChange) · @(h.ActorUserId.HasValue ? "by admin/merchant #" + h.ActorUserId : "automatic")</span></span><span class="muted nowrap">@AdminUi.DateTimeText(h.CreatedAt)</span></li>
+                }
+                @if (Model.StatusHistory.Count == 0) { <li class="muted">No status changes yet.</li> }
+            </ul></div>
+        </div>
+    </div>
+
+    <aside class="span-4 keep stack">
+        <section class="card card-pad">
+            <h2 class="h2" style="margin-bottom:12px">Limits</h2>
+            <form method="post" asp-antiforgery="true" action="/admin/loyalty/merchants/@a.BusinessId/limits" class="form">
+                <div><label class="lbl" for="l-a">Amount limit (₹)</label><input class="input" id="l-a" name="amountLimit" type="number" min="0" step="1" value="@a.AmountLimit.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" required /></div>
+                <div><label class="lbl" for="l-d">Settlement cycle (days)</label><input class="input" id="l-d" name="settlementCycleDays" type="number" min="1" max="365" value="@a.SettlementCycleDays" required /></div>
+                <button class="btn accent" type="submit">Save limits</button>
+            </form>
+        </section>
+
+        <section class="card card-pad">
+            <h2 class="h2" style="margin-bottom:6px">Reward formula</h2>
+            @if (rule == null) { <p class="muted" style="margin:0">No active rule — customers can't earn here. <a href="/admin/loyalty/rules">Add a rule →</a></p> }
+            else
+            {
+                <p style="margin:0"><b>@((rule.PointsPerRupee * 100).ToString("0.##")) points per ₹100</b>@(rule.MaxPointsPerClaim.HasValue ? $" · max {rule.MaxPointsPerClaim} per claim" : "")</p>
+                <p class="muted" style="margin:4px 0 0;font-size:13px">@rule.RuleName (@rule.Scope) · commission @(rule.CommissionPercent.HasValue ? rule.CommissionPercent.Value.ToString("0.##") + " %" : "= points value")</p>
+                <a href="/admin/loyalty/rules" style="font-size:13px">Manage rules →</a>
+            }
+        </section>
+
+        <section class="card card-pad">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+                <h2 class="h2">QR codes</h2>
+                <button class="btn sm" type="button" data-open="dlg-qr">+ New</button>
+            </div>
+            @if (activeQr.Count == 0) { <p class="muted" style="margin:0">No active QR code — customers can't scan this merchant.</p> }
+            <div class="stack" style="gap:14px">
+                @foreach (var q in activeQr)
+                {
+                    <div style="display:flex;gap:12px;align-items:center">
+                        <div class="qr-box" data-qr="@ClaimService.QrPayload(q.QrToken)" style="width:84px;height:84px;background:#fff;padding:6px;border-radius:12px;border:1px solid var(--line);flex:none"></div>
+                        <div style="min-width:0;flex:1">
+                            <b>@(q.Label ?? "QR code")</b>
+                            <div class="muted mono" style="font-size:11px;overflow:hidden;text-overflow:ellipsis">@q.QrToken</div>
+                            <div style="display:flex;gap:6px;margin-top:6px">
+                                <a class="btn xs" href="/admin/loyalty/merchants/@a.BusinessId/qr/@q.QrCodeId/print" target="_blank" rel="noopener">Print</a>
+                                <form method="post" asp-antiforgery="true" action="/admin/loyalty/merchants/@a.BusinessId/qr/@q.QrCodeId/revoke" class="inline" data-confirm="Deactivate this QR code? Printed copies stop working immediately.">
+                                    <button class="btn xs danger" type="submit">Deactivate</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="card card-pad">
+            <h2 class="h2" style="margin-bottom:6px">Leave the programme</h2>
+            <p class="muted" style="margin:0 0 10px;font-size:13px">Only possible with no outstanding dues. QR codes are deactivated; history is kept.</p>
+            <form method="post" asp-antiforgery="true" action="/admin/loyalty/merchants/@a.BusinessId/unenroll" data-confirm="Remove @a.BusinessName from the rewards programme?">
+                <button class="btn danger sm" type="submit">Unenroll</button>
+            </form>
+        </section>
+    </aside>
+</div>
+
+<dialog class="modal" id="dlg-suspend">
+    <form method="post" asp-antiforgery="true" action="/admin/loyalty/merchants/@a.BusinessId/suspend">
+        <div class="m-body form">
+            <h3>Suspend rewards?</h3>
+            <p>Customers will see “Merchant inactive” when they scan. Limits won't reactivate it until you lift the suspension.</p>
+            <div><label class="lbl" for="sr">Reason (sent to the owner)</label><textarea class="input" id="sr" name="reason" rows="2" maxlength="300" required></textarea></div>
+        </div>
+        <div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn danger" type="submit" style="background:var(--red);color:#fff;border-color:var(--red)">Suspend</button></div>
+    </form>
+</dialog>
+<dialog class="modal" id="dlg-qr">
+    <form method="post" asp-antiforgery="true" action="/admin/loyalty/merchants/@a.BusinessId/qr">
+        <div class="m-body form">
+            <h3>New QR code</h3>
+            <p>Useful for a second counter, or to replace a damaged / leaked QR (then deactivate the old one).</p>
+            <div><label class="lbl" for="ql">Label</label><input class="input" id="ql" name="label" maxlength="100" placeholder="e.g. Counter 2" /></div>
+        </div>
+        <div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn accent" type="submit">Create</button></div>
+    </form>
+</dialog>
+
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script>
+        document.querySelectorAll("[data-qr]").forEach(function (el) {
+            if (window.QRCode) new QRCode(el, { text: el.getAttribute("data-qr"), width: 72, height: 72, correctLevel: QRCode.CorrectLevel.M });
+        });
+    </script>
+}

@@ -1,0 +1,103 @@
+@model PagedResult<BusinessRow>
+@{
+    ViewBag.Title = "Companies";
+    var req = Context.Request;
+    var counts = (Dictionary<string, int>)ViewBag.StatusCounts;
+    var cats = (List<Option>)ViewBag.Categories;
+    string? status = ViewBag.Status; int? category = ViewBag.Category; string? plan = ViewBag.Plan; string sort = ViewBag.Sort; string view = ViewBag.View;
+    var tabs = new[] { ("", "All"), ("Pending", "Pending"), ("Approved", "Approved"), ("Rejected", "Rejected"), ("Suspended", "Suspended") };
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">People</div>
+        <h1 class="h1">Companies <em>&amp; listings</em></h1>
+        <p class="lede">Every business listed on ConnectGuru: who owns it, its plan, rating and how active it is. Approve new listings here.</p>
+    </div>
+</div>
+
+<div class="toolbar">
+    <div class="seg">
+        @foreach (var (key, label) in tabs)
+        {
+            <a class="@((status ?? "") == key ? "on" : "")" href="@AdminUi.With(req, ("status", key))">@label <span class="n">@counts.GetValueOrDefault(key)</span></a>
+        }
+    </div>
+    <span class="spacer"></span>
+    <form method="get" class="toolbar" style="margin:0" data-autosubmit>
+        <input type="hidden" name="status" value="@status" />
+        <input type="hidden" name="view" value="@view" />
+        <label class="field q"><svg><use href="#i-search" /></svg><input name="q" value="@ViewBag.Q" placeholder="Company, owner, city, phone" /></label>
+        <label class="field"><span class="sr">Category</span>
+            <select name="category">
+                <option value="">All categories</option>
+                @foreach (var c in cats) { <option value="@c.Id" selected="@(category == c.Id)">@c.Name</option> }
+            </select>
+        </label>
+        <label class="field"><span class="sr">Plan</span>
+            <select name="plan">
+                <option value="">Any plan</option>
+                <option value="pro" selected="@(plan == "pro")">Pro (paid)</option>
+                <option value="free" selected="@(plan == "free")">Free</option>
+            </select>
+        </label>
+        <label class="field"><span class="sr">Sort</span>
+            <select name="sort">
+                <option value="newest" selected="@(sort == "newest")">Newest</option>
+                <option value="rating" selected="@(sort == "rating")">Top rated</option>
+                <option value="responses" selected="@(sort == "responses")">Most responses</option>
+                <option value="name" selected="@(sort == "name")">Name A–Z</option>
+                <option value="oldest" selected="@(sort == "oldest")">Oldest</option>
+            </select>
+        </label>
+    </form>
+    <div class="view-toggle" role="group" aria-label="Layout">
+        <a class="@(view == "grid" ? "on" : "")" href="@AdminUi.With(req, ("view", "grid"), ("page", req.Query["page"].ToString()))" title="Board"><svg><use href="#i-grid" /></svg></a>
+        <a class="@(view == "table" ? "on" : "")" href="@AdminUi.With(req, ("view", "table"), ("page", req.Query["page"].ToString()))" title="Table"><svg><use href="#i-menu" /></svg></a>
+    </div>
+</div>
+
+@if (Model.Items.Count == 0)
+{
+    <div class="card"><partial name="_Empty" model="@(("i-building", "No companies match", "Try another filter or search."))" /></div>
+}
+else if (view == "grid")
+{
+    <div class="board">
+        @foreach (var b in Model.Items) { <partial name="_BizPin" model="b" /> }
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="table-wrap">
+            <table class="t">
+                <thead><tr><th>Company</th><th>Owner</th><th>Category</th><th>City</th><th>Plan</th><th>Rating</th><th class="num">Responses</th><th class="num">Inquiries</th><th>Listed</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var b in Model.Items)
+                    {
+                        <tr data-href="/admin/companies/@b.BusinessId">
+                            <td><div class="who"><span class="av" style="--h:@AdminUi.Hue(b.BusinessId)">@AdminUi.Initials(b.BusinessName)</span><div><b><a href="/admin/companies/@b.BusinessId">@b.BusinessName</a></b><span class="mono">@b.PhoneNumber</span></div></div></td>
+                            <td class="nowrap"><a href="/admin/customers/@b.OwnerUserId">@AdminUi.Name(b.OwnerName)</a></td>
+                            <td class="clip" style="max-width:180px">@(b.Categories ?? "—")</td>
+                            <td>@b.City</td>
+                            <td>@if (b.IsPro) { <span class="pill pro">★ @b.PlanName</span> } else { <span class="pill plain">@(b.PlanName ?? "None")</span> }</td>
+                            <td class="nowrap">@AdminUi.Stars(b.Rating) <span class="muted">@b.ReviewCount</span></td>
+                            <td class="num">@b.ResponseCount</td>
+                            <td class="num">@b.InquiryCount</td>
+                            <td class="nowrap">@AdminUi.Date(b.CreatedAt)</td>
+                            <td>@AdminUi.Pill(b.Status)</td>
+                            <td>
+                                @if (b.Status == "Pending")
+                                {
+                                    <form method="post" asp-antiforgery="true" action="/admin/companies/@b.BusinessId/approve" class="inline"><button class="btn good xs" type="submit">Approve</button></form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+<partial name="_Pager" model="@((Model.Page, Model.TotalPages, Model.Total, Model.From, Model.To, "companies"))" />

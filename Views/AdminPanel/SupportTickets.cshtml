@@ -1,0 +1,53 @@
+@model PagedResult<Connect_Guru.Models.Loyalty.SupportTicket>
+@{
+    ViewBag.Title = "Support tickets";
+    var req = Context.Request;
+    var counts = (Dictionary<string, int>)ViewBag.Counts;
+    string? status = ViewBag.Status;
+    var tabs = new[] { ("", "All"), ("Open", "Open"), ("InProgress", "In progress"), ("Resolved", "Resolved"), ("Closed", "Closed") };
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Help</div>
+        <h1 class="h1">Support <em>tickets</em></h1>
+        <p class="lede">Questions from customers and merchants about points, rollbacks, redemptions and settlements. (FAQ and chatbot are on hold.)</p>
+    </div>
+</div>
+<div class="toolbar">
+    <div class="seg">@foreach (var (key, label) in tabs) { <a class="@((status ?? "") == key ? "on" : "")" href="@AdminUi.With(req, ("status", key))">@label <span class="n">@counts.GetValueOrDefault(key)</span></a> }</div>
+    <span class="spacer"></span>
+    <form method="get" class="toolbar" style="margin:0">
+        <input type="hidden" name="status" value="@status" />
+        <label class="field q"><svg><use href="#i-search" /></svg><input name="q" value="@ViewBag.Q" placeholder="Ticket, subject, name, phone" /></label>
+    </form>
+</div>
+<div class="card">
+    @if (Model.Items.Count == 0)
+    {
+        <partial name="_Empty" model="@(("i-chat", "No tickets", "Tickets raised from the app appear here."))" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="t">
+                <thead><tr><th>Ticket</th><th>Subject</th><th>From</th><th>About</th><th class="num">Msgs</th><th>Priority</th><th>Updated</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var k in Model.Items)
+                    {
+                        <tr data-href="/admin/support/@k.TicketRef">
+                            <td class="mono nowrap"><a href="/admin/support/@k.TicketRef"><b>@k.TicketRef</b></a></td>
+                            <td class="clip"><b>@k.Subject</b><br /><span class="muted" style="font-size:12px">@k.Category</span></td>
+                            <td class="nowrap">@AdminUi.Name(k.UserName)@(k.BusinessName != null ? " · " + k.BusinessName : "")<br /><span class="muted mono" style="font-size:12px">@k.UserPhone</span></td>
+                            <td class="mono nowrap">@(k.TxnRef ?? k.RedemptionRef ?? "—")</td>
+                            <td class="num">@k.MessageCount</td>
+                            <td><span class="pill plain @(k.Priority == "High" ? "red" : k.Priority == "Low" ? "grey" : "blue")">@k.Priority</span></td>
+                            <td class="nowrap">@AdminUi.Ago(k.UpdatedAt)</td>
+                            <td>@AdminUi.Pill(k.Status)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+<partial name="_Pager" model="@((Model.Page, Model.TotalPages, Model.Total, Model.From, Model.To, "tickets"))" />

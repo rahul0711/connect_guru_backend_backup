@@ -1,0 +1,27 @@
+@model (List<Connect_Guru.Models.Loyalty.RewardTransaction> Items, bool ShowMerchant)
+@{ var now = AdminUi.Now; }
+<div class="table-wrap">
+    <table class="t">
+        <thead><tr>
+            <th>Claim</th><th>Customer</th>
+            @if (Model.ShowMerchant) { <th>Merchant</th> }
+            <th class="num">Bill</th><th class="num">Points</th><th>Status</th><th>Claimed</th>
+        </tr></thead>
+        <tbody>
+            @foreach (var t in Model.Items)
+            {
+                var corrected = t.BillAmount != t.OriginalBillAmount;
+                <tr data-href="/admin/loyalty/claims/@t.TxnRef">
+                    <td class="nowrap"><a class="mono" href="/admin/loyalty/claims/@t.TxnRef"><b>@t.TxnRef</b></a>
+                        @if (t.LockUntil > now && t.Status != "RolledBack") { <span class="pill amber plain" style="height:20px;font-size:11px;margin-left:6px" title="Points locked until @AdminUi.DateTimeText(t.LockUntil)">🔒</span> }</td>
+                    <td class="nowrap"><a href="/admin/customers/@t.UserId">@AdminUi.Name(t.CustomerName, t.CustomerPhone)</a></td>
+                    @if (Model.ShowMerchant) { <td class="nowrap"><a href="/admin/loyalty/merchants/@t.BusinessId">@t.BusinessName</a></td> }
+                    <td class="num nowrap">@if (corrected) { <s class="muted">@AdminUi.Money(t.OriginalBillAmount)</s><br /> }<b>@AdminUi.Money(t.BillAmount)</b></td>
+                    <td class="num nowrap">@if (t.Points != t.OriginalPoints) { <s class="muted">@AdminUi.Points(t.OriginalPoints)</s><br /> }<b>@AdminUi.Points(t.Points)</b></td>
+                    <td>@AdminUi.Pill(t.Status)</td>
+                    <td class="nowrap" title="@AdminUi.DateTimeText(t.ClaimedAt)">@AdminUi.Ago(t.ClaimedAt)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

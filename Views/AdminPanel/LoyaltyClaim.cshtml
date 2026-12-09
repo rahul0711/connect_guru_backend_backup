@@ -1,0 +1,146 @@
+@model Connect_Guru.Services.Loyalty.ClaimDetail
+@using Connect_Guru.Models.Loyalty
+@{
+    var t = Model.Txn;
+    ViewBag.Title = t.TxnRef;
+    ViewBag.Crumb = "Reward claims"; ViewBag.CrumbUrl = "/admin/loyalty/claims";
+    var now = AdminUi.Now;
+    var canAct = ClaimStatus.Actionable.Contains(t.Status) && t.ActionDeadline > now && Model.Batch?.Status == BatchStatus.Locked;
+    var locked = t.Status != ClaimStatus.RolledBack && t.LockUntil > now;
+    var left = t.ActionDeadline - now;
+    var actionIcon = new Dictionary<string, string> { ["Created"] = "i-sparkle", ["Approved"] = "i-check", ["AutoApproved"] = "i-clock", ["Corrected"] = "i-key", ["RolledBack"] = "i-back" };
+    var actionTone = new Dictionary<string, string> { ["Created"] = "k-demand", ["Approved"] = "k-response", ["AutoApproved"] = "k-response", ["Corrected"] = "k-business", ["RolledBack"] = "k-follow" };
+}
+
+<div class="grid g-12 g-start">
+    <div class="span-8 keep stack">
+        <section class="card card-pad">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+                @AdminUi.Pill(t.Status)
+                @if (locked) { <span class="pill amber">🔒 Points locked until @AdminUi.DateTimeText(t.LockUntil)</span> }
+                else if (t.Status != ClaimStatus.RolledBack) { <span class="pill green">Points unlocked</span> }
+                @if (Model.Flags.Any(f => f.Status == "Open")) { <span class="pill red">Fraud flag</span> }
+                <span class="muted mono" style="font-size:13px">@t.TxnRef</span>
+            </div>
+            <h1 class="h1" style="margin-bottom:14px">@AdminUi.Points(t.Points) points <span class="muted" style="font-size:.55em;font-weight:500">for a @AdminUi.Money(t.BillAmount) bill</span></h1>
+            <div class="statgrid">
+                <div><b>@AdminUi.Money(t.OriginalBillAmount)</b><span>Amount customer entered</span></div>
+                <div><b>@AdminUi.Money(t.BillAmount)</b><span>Current bill amount</span></div>
+                <div><b>@AdminUi.Points(t.OriginalPoints)</b><span>Points at claim time</span></div>
+                <div><b>@AdminUi.Points(t.Points)</b><span>Points now</span></div>
+                <div><b>@AdminUi.Money(t.MerchantLiability)</b><span>Merchant dues for this claim</span></div>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-head"><h2 class="h2">Timeline</h2><span class="muted" style="font-size:12.5px">full audit trail</span></div>
+            <ul class="feed big">
+                @foreach (var a in Model.History)
+                {
+                    <li>
+                        <span class="ico @actionTone.GetValueOrDefault(a.Action, "k-comment")"><svg><use href="#@actionIcon.GetValueOrDefault(a.Action, "i-pulse")" /></svg></span>
+                        <div class="txt">
+                            <b>@AdminUi.StatusText(a.Action)</b>
+                            <span class="muted">by @(a.ActorType == "System" ? "the system" : $"{AdminUi.Name(a.ActorName)} ({a.ActorType.ToLowerInvariant()})")</span>
+                            @if (a.Action == "Created") { <br /><span>Bill @AdminUi.Money(a.NewBillAmount) → @AdminUi.Points(a.NewPoints ?? 0) points</span> }
+                            @if (a.Action == "Corrected")
+                            {
+                                var d = (a.NewPoints ?? 0) - (a.OldPoints ?? 0);
+                                <br /><span>Bill @AdminUi.Money(a.OldBillAmount) → <b>@AdminUi.Money(a.NewBillAmount)</b> · points @AdminUi.Points(a.OldPoints ?? 0) → <b>@AdminUi.Points(a.NewPoints ?? 0)</b> (@(d < 0 ? AdminUi.Points(-d) + " reversed" : "+" + AdminUi.Points(d)))</span>
+                            }
+                            @if (a.Action == "RolledBack") { <br /><span>@AdminUi.Points(a.OldPoints ?? 0) points reversed</span> }
+                            @if (!string.IsNullOrWhiteSpace(a.Reason)) { <br /><q>@a.Reason</q> }
+                        </div>
+                        <span class="when" title="@AdminUi.DateTimeText(a.CreatedAt)">@AdminUi.DateTimeText(a.CreatedAt)</span>
+                    </li>
+                }
+                @if (ClaimStatus.Actionable.Contains(t.Status) && t.ActionDeadline > now)
+                {
+                    <li>
+                        <span class="ico k-review"><svg><use href="#i-clock" /></svg></span>
+                        <div class="txt"><b>Merchant review window open</b><br /><span class="muted">Auto-approves at @AdminUi.DateTimeText(t.ActionDeadline) if nobody acts.</span></div>
+                        <span class="when">@((int)left.TotalHours)h @left.Minutes m left</span>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        @if (Model.Flags.Count > 0)
+        {
+            <section class="card">
+                <div class="card-head"><h2 class="h2">Fraud flags</h2><a class="more" href="/admin/loyalty/fraud">Fraud monitor →</a></div>
+                <ul class="list">
+                    @foreach (var f in Model.Flags)
+                    {
+                        <li><span class="pill @(f.Severity == "High" ? "red" : f.Severity == "Medium" ? "amber" : "grey")">@f.Severity</span>
+                            <span class="grow"><span class="title">@AdminUi.StatusText(f.RuleCode)</span><span class="sub">@f.Details</span></span>
+                            <span class="pill plain @(f.Status == "Open" ? "amber" : f.Status == "Confirmed" ? "red" : "grey")">@f.Status</span></li>
+                    }
+                </ul>
+            </section>
+        }
+    </div>
+
+    <aside class="span-4 keep stack">
+        @if (canAct)
+        {
+            <section class="card card-pad">
+                <h2 class="h2" style="margin-bottom:6px">Admin actions</h2>
+                <p class="muted" style="margin:0 0 14px;font-size:13px">Same rules as the merchant: only inside the review window while points are locked. The customer is notified.</p>
+                <div class="stack" style="gap:8px">
+                    @if (t.Status == ClaimStatus.Pending)
+                    {
+                        <form method="post" asp-antiforgery="true" action="/admin/loyalty/claims/@t.TxnRef/approve">
+                            <button class="btn good" type="submit" style="width:100%"><svg><use href="#i-check" /></svg>Approve</button>
+                        </form>
+                    }
+                    <button class="btn" type="button" data-open="dlg-correct" style="width:100%"><svg><use href="#i-key" /></svg>Correct bill amount</button>
+                    <button class="btn danger" type="button" data-open="dlg-rollback" style="width:100%"><svg><use href="#i-back" /></svg>Roll back claim</button>
+                </div>
+            </section>
+        }
+        <section class="card">
+            <div class="card-head"><h2 class="h2">Details</h2></div>
+            <dl class="dl">
+                <dt>Customer</dt><dd><a href="/admin/customers/@t.UserId">@AdminUi.Name(t.CustomerName)</a> <span class="mono muted">@t.CustomerPhone</span></dd>
+                <dt>Merchant</dt><dd><a href="/admin/loyalty/merchants/@t.BusinessId">@t.BusinessName</a></dd>
+                <dt>Claimed</dt><dd>@AdminUi.DateTimeText(t.ClaimedAt)</dd>
+                <dt>Review until</dt><dd>@AdminUi.DateTimeText(t.ActionDeadline)</dd>
+                <dt>Unlocks</dt><dd>@AdminUi.DateTimeText(t.LockUntil)</dd>
+                <dt>Bill number</dt><dd>@(t.BillNumber ?? "—")</dd>
+                <dt>Bill photo</dt><dd>@if (AdminUi.Img(t.BillImageUrl, "bills") is string img) { <a href="@img" target="_blank" rel="noopener">Open photo ↗</a> } else { <span>—</span> }</dd>
+                <dt>Rule</dt><dd>@(Model.RuleName ?? "—") · @((t.PointsPerRupeeApplied * 100).ToString("0.##")) pts / ₹100</dd>
+                <dt>Commission</dt><dd>@(t.CommissionPercentApplied.HasValue ? t.CommissionPercentApplied.Value.ToString("0.##") + " %" : "points value")</dd>
+                <dt>Settlement</dt><dd>@(Model.SettlementRef ?? "Not settled yet")</dd>
+                <dt>Point batch</dt><dd>@(Model.Batch == null ? "—" : $"{Model.Batch.Status} · {AdminUi.Points(Model.Batch.PointsRemaining)} left · expires {AdminUi.Date(Model.Batch.ExpiresAt)}")</dd>
+                <dt>Scratch card</dt><dd>@(Model.Card == null ? "—" : $"{AdminUi.StatusText(Model.Card.Status)} · {Model.Card.BonusPoints} bonus pts")</dd>
+                <dt>Device / IP</dt><dd class="mono" style="font-size:12px">@(t.DeviceId ?? "—") · @(t.IpAddress ?? "—")</dd>
+            </dl>
+        </section>
+    </aside>
+</div>
+
+@if (canAct)
+{
+    <dialog class="modal" id="dlg-correct">
+        <form method="post" asp-antiforgery="true" action="/admin/loyalty/claims/@t.TxnRef/correct">
+            <div class="m-body form">
+                <h3>Correct the bill amount</h3>
+                <p>Points are recalculated at @((t.PointsPerRupeeApplied * 100).ToString("0.##")) pts per ₹100 and the merchant's dues are adjusted.</p>
+                <div><label class="lbl" for="cb">Correct bill amount (₹)</label><input class="input" id="cb" name="correctBillAmount" type="number" min="0.01" max="1000000" step="0.01" required value="@t.BillAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)" /></div>
+                <div><label class="lbl" for="cr">Reason (shown to the customer)</label><textarea class="input" id="cr" name="reason" rows="2" maxlength="500" required placeholder="e.g. Bill was ₹1,000, ₹10,000 entered by mistake"></textarea></div>
+            </div>
+            <div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn accent" type="submit">Save correction</button></div>
+        </form>
+    </dialog>
+    <dialog class="modal" id="dlg-rollback">
+        <form method="post" asp-antiforgery="true" action="/admin/loyalty/claims/@t.TxnRef/rollback">
+            <div class="m-body form">
+                <h3>Roll back this claim?</h3>
+                <p>All @AdminUi.Points(t.Points) points are reversed (plus any scratch-card bonus) and the merchant's dues for it are removed.</p>
+                <div><label class="lbl" for="rr">Reason (shown to the customer)</label><textarea class="input" id="rr" name="reason" rows="2" maxlength="500" required></textarea></div>
+            </div>
+            <div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn danger" type="submit" style="background:var(--red);color:#fff;border-color:var(--red)">Roll back</button></div>
+        </form>
+    </dialog>
+}

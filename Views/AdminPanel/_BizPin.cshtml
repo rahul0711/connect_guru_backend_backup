@@ -1,0 +1,28 @@
+@model BusinessRow
+@{ var img = AdminUi.Img(Model.CoverImage); }
+<a class="pin" href="/admin/companies/@Model.BusinessId">
+    <div class="pin-cover">
+        <div class="pin-badges">
+            @AdminUi.Pill(Model.Status)
+            @if (Model.IsPro) { <span class="pill pro">★ @Model.PlanName</span> }
+        </div>
+        @if (img != null)
+        {
+            <img src="@img" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'" />
+        }
+        <div class="gen-cover @(Model.BusinessId % 3 == 0 ? "tall" : "")" style="--h:@AdminUi.Hue(Model.BusinessId);@(img != null ? "display:none" : "")"><span class="mono-big">@AdminUi.Initials(Model.BusinessName)</span></div>
+    </div>
+    <div class="pin-body">
+        <h3 class="pin-title">@Model.BusinessName</h3>
+        <p class="pin-text">@(string.IsNullOrWhiteSpace(Model.Description) ? (Model.Categories ?? "No description yet") : Model.Description)</p>
+        <div class="pin-meta">
+            <span class="av sm" style="--h:@AdminUi.Hue(Model.OwnerUserId)">@AdminUi.Initials(Model.OwnerName)</span>
+            <span class="grow"><b>@AdminUi.Name(Model.OwnerName, "Owner #" + Model.OwnerUserId)</b>@Model.City@(string.IsNullOrEmpty(Model.State) ? "" : ", " + Model.State)</span>
+        </div>
+        <div class="pin-stats">
+            <span title="Rating">@AdminUi.Stars(Model.Rating) @(Model.ReviewCount > 0 ? Model.Rating.ToString("0.0") : "")</span>
+            <span title="Responses to requirements"><svg><use href="#i-reply" /></svg>@Model.ResponseCount</span>
+            <span title="Followers"><svg><use href="#i-heart" /></svg>@Model.FollowerCount</span>
+        </div>
+    </div>
+</a>

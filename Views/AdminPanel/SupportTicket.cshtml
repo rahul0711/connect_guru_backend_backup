@@ -1,0 +1,72 @@
+@model Connect_Guru.Models.Loyalty.SupportTicket
+@using Connect_Guru.Models.Loyalty
+@using Connect_Guru.Services.Loyalty
+@{
+    var k = Model;
+    ViewBag.Title = k.TicketRef;
+    ViewBag.Crumb = "Support tickets"; ViewBag.CrumbUrl = "/admin/support";
+}
+<div class="grid g-12 g-start">
+    <div class="span-8 keep stack">
+        <section class="card card-pad">
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">@AdminUi.Pill(k.Status)<span class="chip">@k.Category</span><span class="muted mono">@k.TicketRef</span></div>
+            <h1 class="h1" style="margin:8px 0 0">@k.Subject</h1>
+        </section>
+        <section class="card card-pad">
+            @foreach (var m in k.Messages)
+            {
+                var staff = m.SenderType == "Admin";
+                <div class="comment">
+                    <span class="av sm round" style="--h:@(staff ? "24" : AdminUi.Hue(m.SenderUserId ?? 0).ToString())">@(staff ? "CG" : AdminUi.Initials(m.SenderName))</span>
+                    <div>
+                        <b>@(staff ? "Connect Guru Support" : AdminUi.Name(m.SenderName))</b>
+                        <span class="muted">· @m.SenderType.ToLowerInvariant() · @AdminUi.DateTimeText(m.CreatedAt)@(staff && m.SenderName != null ? " · " + m.SenderName : "")</span>
+                        <p style="white-space:pre-line">@m.Message</p>
+                    </div>
+                    <span></span>
+                </div>
+            }
+        </section>
+        @if (k.Status != TicketStatus.Closed)
+        {
+            <section class="card card-pad">
+                <form method="post" asp-antiforgery="true" action="/admin/support/@k.TicketRef/reply" class="form">
+                    <label class="lbl" for="reply">Reply to the @(k.BusinessId.HasValue ? "merchant" : "customer")</label>
+                    <textarea class="input" id="reply" name="message" rows="4" maxlength="4000" required placeholder="Write your reply… they get an in-app notification."></textarea>
+                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                        <label class="field"><span class="sr">Status after reply</span>
+                            <select name="status">
+                                <option value="InProgress">Keep open (in progress)</option>
+                                <option value="Resolved">Mark resolved</option>
+                                <option value="Closed">Close ticket</option>
+                            </select>
+                        </label>
+                        <button class="btn accent" type="submit">Send reply</button>
+                    </div>
+                </form>
+            </section>
+        }
+    </div>
+    <aside class="span-4 keep stack">
+        <section class="card">
+            <div class="card-head"><h2 class="h2">Details</h2></div>
+            <dl class="dl">
+                <dt>From</dt><dd><a href="/admin/customers/@k.UserId">@AdminUi.Name(k.UserName)</a> <span class="mono muted">@k.UserPhone</span></dd>
+                @if (k.BusinessId.HasValue) { <dt>Merchant</dt><dd><a href="/admin/loyalty/merchants/@k.BusinessId">@k.BusinessName</a></dd> }
+                <dt>Claim</dt><dd>@if (k.TxnRef != null) { <a class="mono" href="/admin/loyalty/claims/@k.TxnRef">@k.TxnRef</a> } else { <span>—</span> }</dd>
+                <dt>Redemption</dt><dd class="mono">@(k.RedemptionRef ?? "—")</dd>
+                <dt>Opened</dt><dd>@AdminUi.DateTimeText(k.CreatedAt)</dd>
+                <dt>Updated</dt><dd>@AdminUi.DateTimeText(k.UpdatedAt)</dd>
+                <dt>Closed</dt><dd>@AdminUi.DateTimeText(k.ClosedAt)</dd>
+            </dl>
+        </section>
+        <section class="card card-pad">
+            <h2 class="h2" style="margin-bottom:10px">Status &amp; priority</h2>
+            <form method="post" asp-antiforgery="true" action="/admin/support/@k.TicketRef/status" class="form">
+                <select class="input" name="status" aria-label="Status">@foreach (var s in TicketStatus.All) { <option value="@s" selected="@(k.Status == s)">@AdminUi.StatusText(s)</option> }</select>
+                <select class="input" name="priority" aria-label="Priority">@foreach (var p in SupportService.Priorities) { <option value="@p" selected="@(k.Priority == p)">@p priority</option> }</select>
+                <button class="btn" type="submit">Update</button>
+            </form>
+        </section>
+    </aside>
+</div>

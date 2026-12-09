@@ -1,0 +1,97 @@
+@model List<Connect_Guru.Models.Loyalty.RewardRule>
+@using Connect_Guru.Models.Loyalty
+@{
+    ViewBag.Title = "Reward rules";
+    var cats = (List<(int Id, string Name)>)ViewBag.Categories;
+    var bizs = (List<(int Id, string Name)>)ViewBag.Businesses;
+    string Dt(DateTime? d) => d?.ToString("yyyy-MM-ddTHH:mm") ?? "";
+    string Inv(decimal? v) => v?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Loyalty &amp; Rewards · reward formula</div>
+        <h1 class="h1">Reward <em>rules</em></h1>
+        <p class="lede">How many points a bill earns and what the merchant owes. The most specific active rule wins: <b>company</b> → <b>category</b> → <b>global</b>. Changes apply to new claims only.</p>
+    </div>
+    <div class="actions"><button class="btn accent" type="button" data-open="dlg-rule-0">+ New rule</button></div>
+</div>
+<div class="notice"><svg><use href="#i-alert" /></svg><div>The PDF leaves the <b>point formula</b> and <b>commission %</b> to the BRD. The default rule (20 points per ₹100, 5 % commission) is a placeholder — update it once those are decided.</div></div>
+<div class="card">
+    <div class="table-wrap">
+        <table class="t">
+            <thead><tr><th>Rule</th><th>Applies to</th><th class="num">Points / ₹100</th><th class="num">Commission</th><th class="num">Min bill</th><th class="num">Max pts / claim</th><th>Valid</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var r in Model)
+                {
+                    <tr>
+                        <td><b>@r.RuleName</b></td>
+                        <td>@(r.Scope switch { "Business" => "Company: " + r.BusinessName, "Category" => "Category: " + r.CategoryName, _ => "Everyone (global)" })</td>
+                        <td class="num"><b>@((r.PointsPerRupee * 100).ToString("0.##"))</b></td>
+                        <td class="num">@(r.CommissionPercent.HasValue ? r.CommissionPercent.Value.ToString("0.##") + " %" : "points value")</td>
+                        <td class="num">@(r.MinBillAmount.HasValue ? AdminUi.Money(r.MinBillAmount) : "—")</td>
+                        <td class="num">@(r.MaxPointsPerClaim?.ToString() ?? "—")</td>
+                        <td class="nowrap muted">@(r.ValidFrom.HasValue || r.ValidTo.HasValue ? $"{AdminUi.Date(r.ValidFrom)} → {AdminUi.Date(r.ValidTo)}" : "Always")</td>
+                        <td>@AdminUi.Pill(r.IsActive ? "Active" : "Inactive")</td>
+                        <td class="nowrap">
+                            <button class="btn xs" type="button" data-open="dlg-rule-@r.RewardRuleId">Edit</button>
+                            <form method="post" asp-antiforgery="true" action="/admin/loyalty/rules/@r.RewardRuleId/toggle" class="inline">
+                                <input type="hidden" name="active" value="@(r.IsActive ? "false" : "true")" />
+                                <button class="btn xs" type="submit">@(r.IsActive ? "Deactivate" : "Activate")</button>
+                            </form>
+                            <form method="post" asp-antiforgery="true" action="/admin/loyalty/rules/@r.RewardRuleId/delete" class="inline" data-confirm="Delete rule “@r.RuleName”?">
+                                <button class="btn xs danger" type="submit" title="Delete" aria-label="Delete rule"><svg width="14" height="14"><use href="#i-trash" /></svg></button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                @if (Model.Count == 0) { <tr><td colspan="9" class="muted">No rules — customers can't earn points until a Global rule exists.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@foreach (var r in Model.Prepend(new RewardRule { RewardRuleId = 0, Scope = "Global", IsActive = true, PointsPerRupee = 0.2m }))
+{
+    var k = r.RewardRuleId;
+    <dialog class="modal wide" id="dlg-rule-@k">
+        <form method="post" asp-antiforgery="true" action="/admin/loyalty/rules/save">
+            <input type="hidden" name="ruleId" value="@k" />
+            <div class="m-body form">
+                <h3>@(k == 0 ? "New reward rule" : "Edit rule")</h3>
+                <div><label class="lbl" for="rn-@k">Name</label><input class="input" id="rn-@k" name="ruleName" value="@r.RuleName" maxlength="150" required placeholder="e.g. Cafés — double points" /></div>
+                <div class="form-2">
+                    <div>
+                        <label class="lbl" for="rs-@k">Applies to</label>
+                        <select class="input" id="rs-@k" name="scope" onchange="this.form.querySelectorAll('[data-scope]').forEach(function(x){x.hidden = x.getAttribute('data-scope') !== this.value;}, this)">
+                            <option value="Global" selected="@(r.Scope == "Global")">Everyone (global)</option>
+                            <option value="Category" selected="@(r.Scope == "Category")">A merchant category</option>
+                            <option value="Business" selected="@(r.Scope == "Business")">One company</option>
+                        </select>
+                    </div>
+                    <div data-scope="Category" hidden="@(r.Scope != "Category")">
+                        <label class="lbl" for="rc-@k">Category</label>
+                        <select class="input" id="rc-@k" name="categoryId"><option value="">Choose…</option>@foreach (var (id, n) in cats) { <option value="@id" selected="@(r.CategoryId == id)">@n</option> }</select>
+                    </div>
+                    <div data-scope="Business" hidden="@(r.Scope != "Business")">
+                        <label class="lbl" for="rb-@k">Company</label>
+                        <select class="input" id="rb-@k" name="businessId"><option value="">Choose…</option>@foreach (var (id, n) in bizs) { <option value="@id" selected="@(r.BusinessId == id)">@n</option> }</select>
+                    </div>
+                </div>
+                <div class="form-2">
+                    <div><label class="lbl" for="rp-@k">Points per ₹100</label><input class="input" id="rp-@k" name="pointsPer100" type="number" min="0" max="10000" step="0.01" value="@Inv(r.PointsPerRupee * 100)" required /><div class="hint">20 → ₹1,000 bill earns 200 points</div></div>
+                    <div><label class="lbl" for="rco-@k">Commission % (merchant pays CG)</label><input class="input" id="rco-@k" name="commissionPercent" type="number" min="0" max="100" step="0.01" value="@Inv(r.CommissionPercent)" /><div class="hint">Empty = dues equal the points' rupee value</div></div>
+                </div>
+                <div class="form-2">
+                    <div><label class="lbl" for="rmin-@k">Minimum bill (₹, optional)</label><input class="input" id="rmin-@k" name="minBillAmount" type="number" min="0" step="0.01" value="@Inv(r.MinBillAmount)" /></div>
+                    <div><label class="lbl" for="rmax-@k">Max points per claim (optional)</label><input class="input" id="rmax-@k" name="maxPointsPerClaim" type="number" min="1" step="1" value="@r.MaxPointsPerClaim" /></div>
+                </div>
+                <div class="form-2">
+                    <div><label class="lbl" for="rvf-@k">Valid from (optional)</label><input class="input" id="rvf-@k" name="validFrom" type="datetime-local" value="@Dt(r.ValidFrom)" /></div>
+                    <div><label class="lbl" for="rvt-@k">Valid until (optional)</label><input class="input" id="rvt-@k" name="validTo" type="datetime-local" value="@Dt(r.ValidTo)" /></div>
+                </div>
+                <label class="check"><input type="checkbox" name="isActive" value="true" checked="@r.IsActive" /> Active</label>
+            </div>
+            <div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn accent" type="submit">Save rule</button></div>
+        </form>
+    </dialog>
+}

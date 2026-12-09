@@ -1,0 +1,252 @@
+@model UserDetailVm
+@{
+    var u = Model.User;
+    var name = AdminUi.Name(u.FullName, "Unnamed (OTP sign-up)");
+    ViewBag.Title = name;
+    ViewBag.Crumb = "Customers"; ViewBag.CrumbUrl = "/admin/customers";
+    var accepted = Model.ResponsesReceived.Count(r => r.Status == "Accepted");
+    var loy = ViewBag.Loyalty as Connect_Guru.Services.Loyalty.CustomerLoyalty;
+}
+
+<div class="card profile-hero" style="margin-bottom:18px">
+    <span class="av lg round" style="--h:@AdminUi.Hue(u.UserId)">@AdminUi.Initials(AdminUi.Name(u.FullName, u.PhoneNumber))</span>
+    <div style="min-width:0">
+        <div class="eyebrow">@AdminUi.RoleLabel(u.Role) · #@u.UserId</div>
+        <h1 class="h1" style="margin:4px 0 2px">@name</h1>
+        <div class="meta">
+            <span><svg><use href="#i-phone" /></svg><span class="mono">@u.PhoneNumber</span></span>
+            @if (!string.IsNullOrEmpty(u.Email)) { <span><svg><use href="#i-mail" /></svg>@u.Email</span> }
+            @if (!string.IsNullOrEmpty(u.City)) { <span><svg><use href="#i-pin" /></svg>@u.City@(string.IsNullOrEmpty(u.State) ? "" : ", " + u.State)</span> }
+            <span><svg><use href="#i-calendar" /></svg>Joined @AdminUi.Date(u.CreatedAt)</span>
+            @AdminUi.Pill(u.Status)
+        </div>
+    </div>
+    <div class="actions">
+        <a class="btn" href="tel:@u.PhoneNumber"><svg><use href="#i-phone" /></svg>Call</a>
+        <a class="btn" href="https://wa.me/91@(u.PhoneNumber.Length == 10 ? u.PhoneNumber : u.PhoneNumber.TrimStart('+'))" target="_blank" rel="noopener"><svg><use href="#i-whatsapp" /></svg>WhatsApp</a>
+        <button class="btn" type="button" data-open="dlg-password"><svg><use href="#i-key" /></svg>Set password</button>
+        @if (u.Status == "Active")
+        {
+            <form method="post" asp-antiforgery="true" action="/admin/customers/@u.UserId/status" class="inline" data-confirm="Deactivate @name? They will not be able to log in to the app.">
+                <input type="hidden" name="status" value="Inactive" />
+                <button class="btn danger" type="submit"><svg><use href="#i-lock" /></svg>Deactivate</button>
+            </form>
+        }
+        else
+        {
+            <form method="post" asp-antiforgery="true" action="/admin/customers/@u.UserId/status" class="inline">
+                <input type="hidden" name="status" value="Active" />
+                <button class="btn good" type="submit"><svg><use href="#i-check" /></svg>Activate</button>
+            </form>
+        }
+    </div>
+</div>
+
+<div class="statgrid" style="margin-bottom:18px">
+    <div><b>@Model.Demands.Count</b><span>Requirements posted</span></div>
+    <div><b>@Model.ResponsesReceived.Count</b><span>Responses received</span></div>
+    <div><b>@accepted</b><span>Responses accepted</span></div>
+    <div><b>@Model.Inquiries.Count</b><span>Inquiries sent</span></div>
+    <div><b>@Model.Reviews.Count</b><span>Reviews written</span></div>
+    <div><b>@Model.Following.Count</b><span>Following</span></div>
+    <div><b>@Model.Saved.Count</b><span>Saved companies</span></div>
+    <div><b>@Model.Comments.Count</b><span>Comments · @Model.LikesGiven likes</span></div>
+</div>
+
+<div class="grid g-12">
+    <div class="span-8 keep">
+        <div class="tabs" data-tabs role="tablist">
+            <button data-tab="demands" role="tab">Requirements <span class="n">@Model.Demands.Count</span></button>
+            <button data-tab="responses" role="tab">Responses received <span class="n">@Model.ResponsesReceived.Count</span></button>
+            <button data-tab="inquiries" role="tab">Inquiries <span class="n">@Model.Inquiries.Count</span></button>
+            <button data-tab="reviews" role="tab">Reviews <span class="n">@Model.Reviews.Count</span></button>
+            <button data-tab="following" role="tab">Following &amp; saved <span class="n">@(Model.Following.Count + Model.Saved.Count)</span></button>
+            <button data-tab="comments" role="tab">Comments <span class="n">@Model.Comments.Count</span></button>
+            @if (loy != null) { <button data-tab="loyalty" role="tab">Rewards wallet <span class="n">@AdminUi.Points(loy.Wallet.AvailablePoints + loy.Wallet.LockedPoints)</span></button> }
+        </div>
+
+        <div class="tab-panel" data-panel="demands">
+            @if (Model.Demands.Count == 0)
+            {
+                <div class="card"><partial name="_Empty" model="@(("i-clipboard", "No requirements", name + " hasn't posted anything yet."))" /></div>
+            }
+            else
+            {
+                <div class="board" style="columns: 3 220px">
+                    @foreach (var d in Model.Demands) { <partial name="_DemandPin" model="d" /> }
+                </div>
+            }
+        </div>
+
+        <div class="tab-panel" data-panel="responses">
+            <partial name="_ResponseTable" model="@((Model.ResponsesReceived, "customer"))" />
+        </div>
+
+        <div class="tab-panel" data-panel="inquiries">
+            <partial name="_InquiryTable" model="@((Model.Inquiries, "customer"))" />
+        </div>
+
+        <div class="tab-panel" data-panel="reviews">
+            <div class="card card-pad">
+                @if (Model.Reviews.Count == 0)
+                {
+                    <partial name="_Empty" model="@(("i-star", "No reviews", "This person hasn't reviewed any company."))" />
+                }
+                @foreach (var r in Model.Reviews)
+                {
+                    <div class="review-card">
+                        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                            @AdminUi.Stars(r.Rating) <a href="/admin/companies/@r.BusinessId"><b>@r.BusinessName</b></a>
+                            <span class="muted" style="margin-left:auto">@AdminUi.Ago(r.CreatedAt)</span>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(r.Comment)) { <p>@r.Comment</p> }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="tab-panel" data-panel="following">
+            @if (Model.Following.Count + Model.Saved.Count == 0)
+            {
+                <div class="card"><partial name="_Empty" model="@(("i-heart", "Nothing here", "No followed or saved companies yet."))" /></div>
+            }
+            @if (Model.Following.Count > 0)
+            {
+                <h3 class="h2" style="margin:4px 0 12px">Following</h3>
+                <div class="board" style="columns: 3 220px">@foreach (var b in Model.Following) { <partial name="_BizPin" model="b" /> }</div>
+            }
+            @if (Model.Saved.Count > 0)
+            {
+                <h3 class="h2" style="margin:10px 0 12px">Saved</h3>
+                <div class="board" style="columns: 3 220px">@foreach (var b in Model.Saved) { <partial name="_BizPin" model="b" /> }</div>
+            }
+        </div>
+
+        <div class="tab-panel" data-panel="comments">
+            <div class="card card-pad">
+                @if (Model.Comments.Count == 0)
+                {
+                    <partial name="_Empty" model="@(("i-chat", "No comments", "This person hasn't commented on any requirement."))" />
+                }
+                @foreach (var c in Model.Comments)
+                {
+                    <div class="comment">
+                        <span class="av sm round" style="--h:@AdminUi.Hue(c.UserId)">@AdminUi.Initials(name)</span>
+                        <div>
+                            <span class="muted">on</span> <a href="/admin/requirements/@c.DemandId"><b>@c.DemandTitle</b></a> <span class="muted">· @AdminUi.Ago(c.CreatedAt)</span>
+                            <p>@c.Comment</p>
+                        </div>
+                        <form method="post" asp-antiforgery="true" action="/admin/comments/@c.CommentId/hide" class="inline" data-confirm="Remove this comment from the app?">
+                            <button class="btn ghost xs" type="submit" title="Remove comment"><svg><use href="#i-trash" /></svg></button>
+                        </form>
+                    </div>
+                }
+            </div>
+        </div>
+        @if (loy != null)
+        {
+            var w = loy.Wallet;
+            <div class="tab-panel" data-panel="loyalty" id="loyalty">
+                <div class="statgrid" style="margin-bottom:14px">
+                    <div><b>@AdminUi.Points(w.AvailablePoints)</b><span>Available points</span></div>
+                    <div><b>@AdminUi.Points(w.LockedPoints)</b><span>Locked (in review)</span></div>
+                    <div><b>@AdminUi.Points(w.LifetimeEarned)</b><span>Earned lifetime</span></div>
+                    <div><b>@AdminUi.Points(w.LifetimeRedeemed)</b><span>Redeemed</span></div>
+                    <div><b>@AdminUi.Points(w.LifetimeExpired)</b><span>Expired</span></div>
+                    <div><b>@AdminUi.Points(w.LifetimeReversed)</b><span>Reversed</span></div>
+                </div>
+                @if (loy.OpenFlags > 0) { <div class="notice"><svg><use href="#i-alert" /></svg><div>@loy.OpenFlags open fraud flag(s) for this customer. <a href="/admin/loyalty/fraud"><b>Review</b></a></div></div> }
+                <div class="grid g-12 g-start">
+                    <section class="card span-7">
+                        <div class="card-head"><h2 class="h2">Points history</h2></div>
+                        <div class="table-wrap" style="padding-top:10px"><table class="t">
+                            <thead><tr><th>When</th><th>Entry</th><th class="num">Points</th><th class="num">Avail.</th><th class="num">Locked</th></tr></thead>
+                            <tbody>
+                                @foreach (var e in loy.Ledger)
+                                {
+                                    <tr><td class="nowrap">@AdminUi.DateTimeText(e.CreatedAt)</td><td class="wrap"><b>@e.EntryType</b><br /><span class="muted" style="font-size:12px">@e.Note</span></td>
+                                        <td class="num" style="color:@(e.Points < 0 ? "var(--red)" : "var(--green)")"><b>@(e.Points > 0 ? "+" : "")@AdminUi.Points(e.Points)</b></td>
+                                        <td class="num">@AdminUi.Points(e.AvailableAfter)</td><td class="num">@AdminUi.Points(e.LockedAfter)</td></tr>
+                                }
+                                @if (loy.Ledger.Count == 0) { <tr><td colspan="5" class="muted">No points activity yet.</td></tr> }
+                            </tbody>
+                        </table></div>
+                    </section>
+                    <div class="span-5 stack">
+                        <section class="card card-pad">
+                            <h2 class="h2" style="margin-bottom:10px">Add goodwill points</h2>
+                            <form method="post" asp-antiforgery="true" action="/admin/loyalty/wallets/@Model.User.UserId/credit" class="form" data-confirm="Add these points to the customer's wallet? They are available immediately.">
+                                <div><label class="lbl" for="cp">Points</label><input class="input" id="cp" name="points" type="number" min="1" max="1000000" required /></div>
+                                <div><label class="lbl" for="cr2">Reason (shown to the customer)</label><input class="input" id="cr2" name="reason" maxlength="200" required placeholder="e.g. Sorry for the delay with your voucher" /></div>
+                                <button class="btn accent" type="submit">Add points</button>
+                            </form>
+                        </section>
+                        <section class="card">
+                            <div class="card-head"><h2 class="h2">Redemptions</h2><a class="more" href="/admin/loyalty/redemptions?q=@Model.User.PhoneNumber">All →</a></div>
+                            <ul class="list">
+                                @foreach (var r in loy.Redemptions.Take(8))
+                                {
+                                    <li><span class="grow"><span class="title">@r.Quantity × @r.RewardTitle</span><span class="sub">@AdminUi.Points(r.PointsSpent) pts · @AdminUi.Ago(r.CreatedAt)</span></span>@AdminUi.Pill(r.Status)</li>
+                                }
+                                @if (loy.Redemptions.Count == 0) { <li class="muted">No redemptions yet.</li> }
+                            </ul>
+                        </section>
+                    </div>
+                </div>
+                <section class="card" style="margin-top:18px">
+                    <div class="card-head"><h2 class="h2">Reward claims</h2><a class="more" href="/admin/loyalty/claims?q=@Model.User.PhoneNumber">All →</a></div>
+                    @if (loy.Claims.Count == 0) { <partial name="_Empty" model="@(("i-check", "No claims", "This person hasn't scanned a merchant QR yet."))" /> }
+                    else { <partial name="_ClaimTable" model="@((loy.Claims, true))" /> }
+                </section>
+            </div>
+        }
+    </div>
+
+    <aside class="span-4 keep stack">
+        @if (Model.OwnedBusiness != null)
+        {
+            <section>
+                <div class="eyebrow" style="margin-bottom:10px">Owns this company</div>
+                <partial name="_BizPin" model="Model.OwnedBusiness" />
+            </section>
+        }
+        <section class="card">
+            <div class="card-head"><h2 class="h2">Profile</h2></div>
+            <dl class="dl">
+                <dt>Full name</dt><dd>@name</dd>
+                <dt>Phone</dt><dd class="mono">@u.PhoneNumber</dd>
+                <dt>Email</dt><dd>@(string.IsNullOrEmpty(u.Email) ? "—" : u.Email)</dd>
+                <dt>Address</dt><dd>@(Model.Address ?? "—")</dd>
+                <dt>City</dt><dd>@(u.City ?? "—")@(Model.Pincode != null ? " · " + Model.Pincode : "")</dd>
+                <dt>State</dt><dd>@(u.State ?? "—")@(Model.Country != null ? ", " + Model.Country : "")</dd>
+                <dt>Gender</dt><dd>@(Model.Gender ?? "—")</dd>
+                <dt>Date of birth</dt><dd>@AdminUi.Date(Model.DateOfBirth)</dd>
+                <dt>Role</dt><dd>@AdminUi.RoleLabel(u.Role)</dd>
+                <dt>Sign-in</dt>
+                <dd>
+                    @if (Model.IsOtpAccount) { <span>OTP only (no password set)</span> }
+                    else if (Model.PasswordIsLegacy) { <span>Password <span class="muted">(old encrypted format, converts on next login)</span></span> }
+                    else { <span>Password (plain text in MySQL)</span> }
+                </dd>
+                <dt>Last updated</dt><dd>@AdminUi.DateTimeText(Model.UpdatedAt)</dd>
+            </dl>
+        </section>
+    </aside>
+</div>
+
+<dialog class="modal" id="dlg-password">
+    <form method="post" asp-antiforgery="true" action="/admin/customers/@u.UserId/password">
+        <div class="m-body">
+            <h3>Set a new password</h3>
+            <p>@name will log in to the app with this password from now on. Tell them the new password yourself.</p>
+            <div class="pw-field">
+                <input class="input full" id="new-pw" name="newPassword" type="password" minlength="6" required placeholder="At least 6 characters" autocomplete="new-password" />
+                <button class="btn ghost xs" type="button" data-reveal="new-pw">Show</button>
+            </div>
+        </div>
+        <div class="m-foot">
+            <button class="btn" type="button" data-close>Cancel</button>
+            <button class="btn accent" type="submit">Save password</button>
+        </div>
+    </form>
+</dialog>

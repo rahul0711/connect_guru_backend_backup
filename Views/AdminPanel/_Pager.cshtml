@@ -1,0 +1,26 @@
+@model (int Page, int TotalPages, int Total, int From, int To, string Noun)
+@{
+    var req = Context.Request;
+    var p = Model.Page; var n = Model.TotalPages;
+    var pages = new SortedSet<int> { 1, n, p - 1, p, p + 1 }.Where(x => x >= 1 && x <= n).ToList();
+}
+@if (Model.Total > 0)
+{
+    <div class="pager">
+        <span>Showing <b>@Model.From–@Model.To</b> of <b>@AdminUi.Num(Model.Total)</b> @Model.Noun</span>
+        @if (n > 1)
+        {
+            <div class="pages">
+                @if (p > 1) { <a href="@AdminUi.With(req, ("page", (p - 1).ToString()))" aria-label="Previous page">‹</a> }
+                @{ var last = 0; }
+                @foreach (var x in pages)
+                {
+                    if (x - last > 1) { <span class="gap">…</span> }
+                    if (x == p) { <span class="cur">@x</span> } else { <a href="@AdminUi.With(req, ("page", x.ToString()))">@x</a> }
+                    last = x;
+                }
+                @if (p < n) { <a href="@AdminUi.With(req, ("page", (p + 1).ToString()))" aria-label="Next page">›</a> }
+            </div>
+        }
+    </div>
+}

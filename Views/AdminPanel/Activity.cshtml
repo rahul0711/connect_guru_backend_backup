@@ -1,0 +1,33 @@
+@model List<ActivityItem>
+@{
+    ViewBag.Title = "Live activity";
+    var req = Context.Request;
+    string? kind = ViewBag.Kind; int pg = ViewBag.Page;
+    var kinds = new[] { ("", "Everything"), ("signup", "Sign-ups"), ("business", "New companies"), ("demand", "Requirements"), ("response", "Responses"),
+                        ("inquiry", "Inquiries"), ("review", "Reviews"), ("comment", "Comments"), ("follow", "Follows"), ("payment", "Payments") };
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Timeline</div>
+        <h1 class="h1">Who did <em>what</em>, and when</h1>
+        <p class="lede">Every action across the app, newest first: who posted which requirement, which company replied, who paid, reviewed or followed.</p>
+    </div>
+</div>
+<div class="toolbar">
+    <div class="seg">
+        @foreach (var (key, label) in kinds)
+        {
+            <a class="@((kind ?? "") == key ? "on" : "")" href="@AdminUi.With(req, ("kind", key))">@label</a>
+        }
+    </div>
+</div>
+<div class="card">
+    <partial name="_Feed" model="@((Model, true))" />
+</div>
+<div class="pager">
+    <span>Page @pg</span>
+    <div class="pages">
+        @if (pg > 1) { <a href="@AdminUi.With(req, ("page", (pg - 1).ToString()))">‹ Newer</a> }
+        @if (ViewBag.HasMore == true) { <a href="@AdminUi.With(req, ("page", (pg + 1).ToString()))">Older ›</a> }
+    </div>
+</div>

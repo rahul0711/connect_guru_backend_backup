@@ -1,0 +1,39 @@
+@model Advertisement
+@{
+    // AdvertisementId == 0 means "new" (a null model would fall back to the parent page's model)
+    Advertisement? a = Model.AdvertisementId == 0 ? null : Model;
+    var key = a?.AdvertisementId.ToString() ?? "new";
+    var img = a == null ? null : AdminUi.Img(a.BannerImageUrl, "ads");
+    string Dt(DateTime? d) => d?.ToString("yyyy-MM-ddTHH:mm") ?? "";
+}
+<div class="m-body form">
+    <h3>@(a == null ? "New advertisement" : "Edit advertisement")</h3>
+    <div><label class="lbl" for="at-@key">Title</label><input class="input" id="at-@key" name="title" value="@a?.Title" maxlength="200" required placeholder="e.g. Grow your business with Pro" /></div>
+    <div>
+        <span class="lbl">Banner image</span>
+        <label class="file-drop wide-thumb">
+            <span class="thumb" style="@(img != null ? $"background-image:url('{img}')" : "")">@if (img == null) { <svg><use href="#i-image" /></svg> }</span>
+            <div><b>@(a == null ? "Choose a banner" : "Replace banner")</b><span>Wide image works best · JPG, PNG, WEBP or GIF · max 5 MB</span></div>
+            <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" @(a == null ? "required" : "") />
+        </label>
+    </div>
+    <div class="form-2">
+        <div>
+            <label class="lbl" for="ap-@key">Where it shows</label>
+            <select class="input" id="ap-@key" name="placement">
+                <option value="Home" selected="@(a == null || a.Placement == "Home")">Home banner</option>
+                <option value="Business" selected="@(a?.Placement == "Business")">Business banner</option>
+                <option value="Sidebar" selected="@(a?.Placement == "Sidebar")">Sidebar banner</option>
+            </select>
+        </div>
+        <div><label class="lbl" for="ao-@key">Display order</label><input class="input" id="ao-@key" name="displayOrder" type="number" min="0" value="@(a?.DisplayOrder ?? 0)" /><div class="hint">Lower shows first</div></div>
+    </div>
+    <div><label class="lbl" for="au-@key">Link when tapped (optional)</label><input class="input" id="au-@key" name="targetUrl" value="@a?.TargetUrl" maxlength="500" placeholder="/plans or https://…" /></div>
+    <div class="form-2">
+        <div><label class="lbl" for="as-@key">Start (optional)</label><input class="input" id="as-@key" name="startDate" type="datetime-local" value="@Dt(a?.StartDate)" /></div>
+        <div><label class="lbl" for="ae-@key">End (optional)</label><input class="input" id="ae-@key" name="endDate" type="datetime-local" value="@Dt(a?.EndDate)" /></div>
+    </div>
+    <div class="hint" style="margin-top:-6px">Leave both empty to show it all the time.</div>
+    <label class="check"><input type="checkbox" name="isActive" value="true" checked="@(a == null || a.IsActive)" /> Live (turn off to save it without showing)</label>
+</div>
+<div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn accent" type="submit">@(a == null ? "Create advertisement" : "Save")</button></div>

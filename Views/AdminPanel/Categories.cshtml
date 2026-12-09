@@ -1,0 +1,86 @@
+@model List<CategoryStat>
+@{ ViewBag.Title = "Categories"; }
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Business</div>
+        <h1 class="h1">Categories</h1>
+        <p class="lede">Create, edit, hide or delete the categories companies list under and customers post in. Changes show in the app right away.</p>
+    </div>
+    <div class="actions">
+        <button class="btn accent" type="button" data-open="dlg-cat-new">+ New category</button>
+    </div>
+</div>
+@if (Model.Count == 0)
+{
+    <div class="card"><partial name="_Empty" model="@(("i-grid", "No categories yet", "Create the first one with “New category”."))" /></div>
+}
+<div class="cat-grid">
+    @foreach (var c in Model)
+    {
+        var img = AdminUi.Img(c.ImageUrl, "categories");
+        var inUse = c.BusinessCount + c.DemandCount > 0;
+        <div class="card cat @(c.IsActive ? "" : "off")">
+            @if (img != null) { <img src="@img" alt="" style="height:120px;width:100%;object-fit:cover" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'" /> }
+            <div class="gen-cover" style="--h:@AdminUi.Hue(c.CategoryId * 7 + 3);@(img != null ? "display:none" : "")"><span class="mono-big"><em>@(c.Name.Length > 0 ? c.Name[..1] : "?")</em>@(c.Name.Length > 1 ? c.Name[1..Math.Min(3, c.Name.Length)].ToLowerInvariant() : "")</span></div>
+            <div class="cat-body">
+                <div style="display:flex;align-items:start;gap:10px">
+                    <div style="flex:1;min-width:0"><b style="font-size:16px">@c.Name</b><div class="muted" style="font-size:12.5px">@AdminUi.Truncate(c.Description, 80)</div></div>
+                    @AdminUi.Pill(c.IsActive ? "Active" : "Inactive", c.IsActive ? "Visible" : "Hidden")
+                </div>
+                <div class="cat-nums">
+                    <a href="/admin/companies?category=@c.CategoryId"><b>@c.BusinessCount</b><span>companies · @c.ApprovedCount live</span></a>
+                    <a href="/admin/requirements?category=@c.CategoryId"><b>@c.DemandCount</b><span>requirements · @c.OpenDemandCount open</span></a>
+                </div>
+                <div class="card-actions" style="margin-top:auto">
+                    <button class="btn sm" type="button" data-open="dlg-cat-@c.CategoryId">Edit</button>
+                    <form method="post" asp-antiforgery="true" action="/admin/categories/@c.CategoryId/toggle" class="inline" data-confirm="@(c.IsActive ? "Hide" : "Show") “@c.Name” in the app?">
+                        <button class="btn sm" type="submit">@(c.IsActive ? "Hide" : "Show")</button>
+                    </form>
+                    <form method="post" asp-antiforgery="true" action="/admin/categories/@c.CategoryId/delete" class="inline" style="flex:0"
+                          data-confirm="@(inUse ? $"“{c.Name}” is used by {c.BusinessCount} companies and {c.DemandCount} requirements, so the database will refuse to delete it. Hide it instead. Try anyway?" : $"Delete “{c.Name}” permanently?")">
+                        <button class="btn sm danger" type="submit" title="Delete category" aria-label="Delete category"><svg><use href="#i-trash" /></svg></button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <dialog class="modal" id="dlg-cat-@c.CategoryId">
+            <form method="post" asp-antiforgery="true" action="/admin/categories/@c.CategoryId/edit" enctype="multipart/form-data">
+                <div class="m-body form">
+                    <h3>Edit category</h3>
+                    <div><label class="lbl" for="cn-@c.CategoryId">Name</label><input class="input" id="cn-@c.CategoryId" name="categoryName" value="@c.Name" maxlength="150" required /></div>
+                    <div><label class="lbl" for="cd-@c.CategoryId">Description</label><textarea class="input" id="cd-@c.CategoryId" name="description" rows="2" maxlength="500">@c.Description</textarea></div>
+                    <div>
+                        <span class="lbl">Image</span>
+                        <label class="file-drop">
+                            <span class="thumb" style="@(img != null ? $"background-image:url('{img}')" : "")">@if (img == null) { <svg><use href="#i-image" /></svg> }</span>
+                            <div><b>@(img != null ? "Replace image" : "Choose an image")</b><span>JPG, PNG, WEBP or GIF · max 5 MB</span></div>
+                            <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" />
+                        </label>
+                        @if (img != null) { <label class="check" style="margin-top:10px"><input type="checkbox" name="removeImage" value="true" /> Remove current image</label> }
+                    </div>
+                </div>
+                <div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn accent" type="submit">Save</button></div>
+            </form>
+        </dialog>
+    }
+</div>
+
+<dialog class="modal" id="dlg-cat-new">
+    <form method="post" asp-antiforgery="true" action="/admin/categories/create" enctype="multipart/form-data">
+        <div class="m-body form">
+            <h3>New category</h3>
+            <div><label class="lbl" for="cn-new">Name</label><input class="input" id="cn-new" name="categoryName" maxlength="150" required placeholder="e.g. Painters" /></div>
+            <div><label class="lbl" for="cd-new">Description</label><textarea class="input" id="cd-new" name="description" rows="2" maxlength="500" placeholder="Shown under the name in the app (optional)"></textarea></div>
+            <div>
+                <span class="lbl">Image (optional)</span>
+                <label class="file-drop">
+                    <span class="thumb"><svg><use href="#i-image" /></svg></span>
+                    <div><b>Choose an image</b><span>JPG, PNG, WEBP or GIF · max 5 MB</span></div>
+                    <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" />
+                </label>
+            </div>
+        </div>
+        <div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn accent" type="submit">Create category</button></div>
+    </form>
+</dialog>

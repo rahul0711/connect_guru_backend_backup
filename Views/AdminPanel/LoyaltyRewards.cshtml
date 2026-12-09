@@ -1,0 +1,165 @@
+@model List<Connect_Guru.Models.Loyalty.RewardItem>
+@using Connect_Guru.Models.Loyalty
+@{
+    ViewBag.Title = "Rewards marketplace";
+    var req = Context.Request;
+    var cats = (List<RewardCategory>)ViewBag.Categories;
+    var bizs = (List<(int Id, string Name)>)ViewBag.Businesses;
+    int? category = ViewBag.Category;
+    string Dt(DateTime? d) => d?.ToString("yyyy-MM-ddTHH:mm") ?? "";
+    var typeLabel = new Dictionary<string, string> { ["VoucherCode"] = "Voucher code (instant)", ["Physical"] = "Physical — we deliver", ["PartnerRedeem"] = "Redeem at partner", ["Digital"] = "Digital — sent by team" };
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Loyalty &amp; Rewards · marketplace management</div>
+        <h1 class="h1">Rewards <em>marketplace</em></h1>
+        <p class="lede">What customers can redeem their points for — only inside Connect Guru (closed loop). Voucher-code rewards deliver instantly; others are fulfilled from Redemptions.</p>
+    </div>
+    <div class="actions">
+        <button class="btn" type="button" data-open="dlg-cats">Manage categories</button>
+        <button class="btn accent" type="button" data-open="dlg-item-0" disabled="@(cats.Count == 0)">+ New reward</button>
+    </div>
+</div>
+<div class="toolbar">
+    <div class="seg">
+        <a class="@(category == null ? "on" : "")" href="@AdminUi.With(req, ("category", null))">All <span class="n">@Model.Count</span></a>
+        @foreach (var c in cats) { <a class="@(category == c.RewardCategoryId ? "on" : "")" href="@AdminUi.With(req, ("category", c.RewardCategoryId.ToString()))">@c.Name <span class="n">@c.ItemCount</span></a> }
+    </div>
+    <span class="spacer"></span>
+    <form method="get" class="toolbar" style="margin:0">
+        @if (category.HasValue) { <input type="hidden" name="category" value="@category" /> }
+        <label class="field q"><svg><use href="#i-search" /></svg><input name="q" value="@ViewBag.Q" placeholder="Search rewards" /></label>
+    </form>
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="card"><partial name="_Empty" model="@(("i-box", "No rewards yet", "Add movie tickets, food vouchers, merchandise or experiences with “New reward”."))" /></div>
+}
+<div class="board" style="columns: 3 300px">
+    @foreach (var i in Model)
+    {
+        var img = AdminUi.Img(i.ImageUrl, "rewards");
+        var remaining = i.Remaining;
+        <div class="pin @(i.IsActive ? "" : "off")" style="cursor:default;@(i.IsActive ? "" : "opacity:.65")">
+            <div class="pin-cover">
+                <div class="pin-badges">@AdminUi.Pill(i.IsActive ? "Live" : "Inactive", i.IsActive ? "Live" : "Hidden")<span class="pill plain">@i.CategoryName</span></div>
+                @if (img != null) { <img src="@img" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'" /> }
+                <div class="gen-cover" style="--h:@AdminUi.Hue(i.RewardCategoryId * 13 + 5);@(img != null ? "display:none" : "")"><span class="mono-big" style="font-size:36px">@AdminUi.Initials(i.Title)</span></div>
+            </div>
+            <div class="pin-body">
+                <h3 class="pin-title">@i.Title</h3>
+                <div class="budget">@AdminUi.Points(i.PointsCost) pts @if (i.MrpAmount.HasValue) { <span class="muted" style="font-size:14px;font-weight:500">· worth @AdminUi.Money(i.MrpAmount)</span> }</div>
+                <div class="muted" style="font-size:12.5px;margin-bottom:10px">
+                    @typeLabel.GetValueOrDefault(i.FulfilmentType, i.FulfilmentType)<br />
+                    @(remaining.HasValue ? $"{remaining} left" : "Unlimited") · @i.RedeemedCount redeemed @(i.PerUserLimit.HasValue ? $"· max {i.PerUserLimit}/customer" : "")
+                    @if (i.FulfilmentType == FulfilmentType.VoucherCode) { <br /><span style="color:@(i.CodesAvailable == 0 ? "var(--red)" : "inherit")">@i.CodesAvailable voucher code(s) available</span> }
+                </div>
+                <div class="card-actions">
+                    <button class="btn sm" type="button" data-open="dlg-item-@i.RewardItemId">Edit</button>
+                    @if (i.FulfilmentType == FulfilmentType.VoucherCode) { <button class="btn sm" type="button" data-open="dlg-codes-@i.RewardItemId">+ Codes</button> }
+                    <form method="post" asp-antiforgery="true" action="/admin/loyalty/rewards/@i.RewardItemId/toggle" class="inline">
+                        <input type="hidden" name="active" value="@(i.IsActive ? "false" : "true")" />
+                        <button class="btn sm @(i.IsActive ? "" : "good")" type="submit">@(i.IsActive ? "Hide" : "Go live")</button>
+                    </form>
+                    <form method="post" asp-antiforgery="true" action="/admin/loyalty/rewards/@i.RewardItemId/delete" class="inline" style="flex:0" data-confirm="Delete “@i.Title”? (Rewards that were redeemed can only be hidden.)">
+                        <button class="btn sm danger" type="submit" title="Delete" aria-label="Delete reward"><svg><use href="#i-trash" /></svg></button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@foreach (var i in Model.Prepend(new RewardItem { RewardItemId = 0, IsActive = true, FulfilmentType = FulfilmentType.VoucherCode, RewardCategoryId = category ?? cats.FirstOrDefault()?.RewardCategoryId ?? 0 }))
+{
+    var k = i.RewardItemId;
+    var img = AdminUi.Img(i.ImageUrl, "rewards");
+    <dialog class="modal wide" id="dlg-item-@k">
+        <form method="post" asp-antiforgery="true" action="/admin/loyalty/rewards/save" enctype="multipart/form-data">
+            <input type="hidden" name="rewardItemId" value="@k" />
+            <div class="m-body form">
+                <h3>@(k == 0 ? "New reward" : "Edit reward")</h3>
+                <div class="form-2">
+                    <div><label class="lbl" for="it-@k">Title</label><input class="input" id="it-@k" name="title" value="@i.Title" maxlength="200" required placeholder="e.g. PVR movie ticket" /></div>
+                    <div><label class="lbl" for="ic-@k">Category</label><select class="input" id="ic-@k" name="rewardCategoryId" required>@foreach (var c in cats) { <option value="@c.RewardCategoryId" selected="@(c.RewardCategoryId == i.RewardCategoryId)">@c.Name</option> }</select></div>
+                </div>
+                <div><label class="lbl" for="id-@k">Description</label><textarea class="input" id="id-@k" name="description" rows="2">@i.Description</textarea></div>
+                <div class="form-2">
+                    <div><label class="lbl" for="ip-@k">Points cost</label><input class="input" id="ip-@k" name="pointsCost" type="number" min="1" step="1" value="@(k == 0 ? "" : i.PointsCost.ToString())" required /></div>
+                    <div><label class="lbl" for="im-@k">Value shown (₹, optional)</label><input class="input" id="im-@k" name="mrpAmount" type="number" min="0" step="0.01" value="@i.MrpAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture)" /></div>
+                </div>
+                <div class="form-2">
+                    <div><label class="lbl" for="if-@k">How it's delivered</label><select class="input" id="if-@k" name="fulfilmentType">@foreach (var (v, l) in typeLabel) { <option value="@v" selected="@(i.FulfilmentType == v)">@l</option> }</select></div>
+                    <div><label class="lbl" for="ipb-@k">Partner company (optional)</label><select class="input" id="ipb-@k" name="partnerBusinessId"><option value="">—</option>@foreach (var (id, n) in bizs) { <option value="@id" selected="@(i.PartnerBusinessId == id)">@n</option> }</select></div>
+                </div>
+                <div class="form-2">
+                    <div><label class="lbl" for="is-@k">Stock (optional)</label><input class="input" id="is-@k" name="stockQuantity" type="number" min="0" step="1" value="@i.StockQuantity" /><div class="hint">Empty = unlimited (voucher rewards are limited by codes)</div></div>
+                    <div><label class="lbl" for="iu-@k">Max per customer (optional)</label><input class="input" id="iu-@k" name="perUserLimit" type="number" min="1" step="1" value="@i.PerUserLimit" /></div>
+                </div>
+                <div class="form-2">
+                    <div><label class="lbl" for="ivf-@k">Available from</label><input class="input" id="ivf-@k" name="validFrom" type="datetime-local" value="@Dt(i.ValidFrom)" /></div>
+                    <div><label class="lbl" for="ivt-@k">Available until</label><input class="input" id="ivt-@k" name="validTo" type="datetime-local" value="@Dt(i.ValidTo)" /></div>
+                </div>
+                <div><label class="lbl" for="iter-@k">Terms (optional)</label><textarea class="input" id="iter-@k" name="terms" rows="2">@i.Terms</textarea></div>
+                <div>
+                    <span class="lbl">Image</span>
+                    <label class="file-drop">
+                        <span class="thumb" style="@(img != null ? $"background-image:url('{img}')" : "")">@if (img == null) { <svg><use href="#i-image" /></svg> }</span>
+                        <div><b>@(img != null ? "Replace image" : "Choose an image")</b><span>JPG, PNG, WEBP or GIF · max 5 MB</span></div>
+                        <input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/gif" />
+                    </label>
+                    @if (img != null) { <label class="check" style="margin-top:8px"><input type="checkbox" name="removeImage" value="true" /> Remove current image</label> }
+                </div>
+                <div class="form-2">
+                    <div><label class="lbl" for="io-@k">Display order</label><input class="input" id="io-@k" name="displayOrder" type="number" value="@i.DisplayOrder" /></div>
+                    <label class="check" style="align-self:end;padding-bottom:10px"><input type="checkbox" name="isActive" value="true" checked="@i.IsActive" /> Live in the app</label>
+                </div>
+            </div>
+            <div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn accent" type="submit">Save reward</button></div>
+        </form>
+    </dialog>
+    @if (k > 0 && i.FulfilmentType == FulfilmentType.VoucherCode)
+    {
+        <dialog class="modal" id="dlg-codes-@k">
+            <form method="post" asp-antiforgery="true" action="/admin/loyalty/rewards/@k/codes">
+                <div class="m-body form">
+                    <h3>Add voucher codes</h3>
+                    <p>@i.Title · @i.CodesAvailable available now. One code per line; add a PIN after a comma (<span class="mono">CODE,PIN</span>). Duplicates are skipped.</p>
+                    <textarea class="input mono" name="codes" rows="8" required placeholder="PVR-8F2K-91QZ,4821&#10;PVR-7D1M-22HX,1190"></textarea>
+                    <div><label class="lbl" for="ce-@k">Codes expire on (optional)</label><input class="input" id="ce-@k" name="expiresAt" type="datetime-local" /></div>
+                </div>
+                <div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn accent" type="submit">Add codes</button></div>
+            </form>
+        </dialog>
+    }
+}
+
+<dialog class="modal wide" id="dlg-cats">
+    <div class="m-body">
+        <h3>Reward categories</h3>
+        <p>The PDF lists six: movie tickets, food &amp; dining, gift vouchers, products, lifestyle services and experiences.</p>
+        <div class="stack" style="gap:8px">
+            @foreach (var c in cats)
+            {
+                <form method="post" asp-antiforgery="true" action="/admin/loyalty/rewards/categories/save" style="display:grid;grid-template-columns:1fr 80px auto auto auto;gap:8px;align-items:center">
+                    <input type="hidden" name="id" value="@c.RewardCategoryId" />
+                    <input class="input" name="name" value="@c.Name" maxlength="100" required aria-label="Name" />
+                    <input class="input" name="displayOrder" type="number" value="@c.DisplayOrder" aria-label="Order" title="Display order" />
+                    <label class="check" title="Visible in the app"><input type="checkbox" name="isActive" value="true" checked="@c.IsActive" />On</label>
+                    <button class="btn sm" type="submit">Save</button>
+                    <button class="btn sm danger" type="submit" formaction="/admin/loyalty/rewards/categories/@c.RewardCategoryId/delete" formnovalidate
+                            onclick="return confirm('Delete category “@c.Name”? Only possible when it has no rewards.')" title="Delete (@c.ItemCount rewards)" aria-label="Delete category"><svg width="14" height="14"><use href="#i-trash" /></svg></button>
+                </form>
+            }
+            <form method="post" asp-antiforgery="true" action="/admin/loyalty/rewards/categories/save" style="display:grid;grid-template-columns:1fr 80px auto auto;gap:8px;align-items:center;margin-top:8px;padding-top:12px;border-top:1px dashed var(--line)">
+                <input class="input" name="name" maxlength="100" required placeholder="New category name" aria-label="New category name" />
+                <input class="input" name="displayOrder" type="number" value="@(cats.Count + 1)" aria-label="Order" />
+                <input type="hidden" name="isActive" value="true" />
+                <span></span>
+                <button class="btn sm accent" type="submit">Add</button>
+            </form>
+        </div>
+    </div>
+    <div class="m-foot"><button class="btn" type="button" data-close>Close</button></div>
+</dialog>

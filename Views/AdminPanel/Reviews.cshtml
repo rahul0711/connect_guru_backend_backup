@@ -1,0 +1,70 @@
+@model PagedResult<ReviewRow>
+@{
+    ViewBag.Title = "Reviews";
+    var req = Context.Request;
+    var breakdown = (Dictionary<int, int>)ViewBag.Breakdown;
+    int? rating = ViewBag.Rating;
+    var total = breakdown.Values.Sum();
+    var avg = total == 0 ? 0m : (decimal)breakdown.Sum(kv => kv.Key * kv.Value) / total;
+    var maxB = Math.Max(1, breakdown.Values.DefaultIfEmpty(0).Max());
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Marketplace</div>
+        <h1 class="h1">Ratings <em>&amp; reviews</em></h1>
+        <p class="lede">What customers say about companies. Delete anything abusive or fake.</p>
+    </div>
+</div>
+@if (ViewBag.Available is false)
+{
+    <div class="notice"><svg><use href="#i-alert" /></svg><div>The <code>BusinessReviews</code> table is not in the database yet. Run <code>001_design_features.sql</code> on MySQL to enable reviews.</div></div>
+}
+<div class="grid g-12">
+    <aside class="span-4 keep">
+        <div class="card card-pad" style="position:sticky;top:90px">
+            <div style="font-family:var(--serif);font-size:72px;line-height:1;letter-spacing:-.03em">@avg.ToString("0.0")</div>
+            @AdminUi.Stars(avg)
+            <div class="muted" style="margin:4px 0 16px">@AdminUi.Num(total) reviews across all companies</div>
+            <div class="bars" style="padding:0">
+                @for (var n = 5; n >= 1; n--)
+                {
+                    var c = breakdown.GetValueOrDefault(n);
+                    <a class="bar-row" href="@AdminUi.With(req, ("rating", rating == n ? null : n.ToString()))" style="@(rating == n ? "font-weight:700" : "")">
+                        <span>@n ★</span><b>@c</b><div class="track"><div class="fill" style="width:@(c * 100 / maxB)%"></div></div>
+                    </a>
+                }
+            </div>
+            @if (rating.HasValue) { <a class="btn sm" style="margin-top:14px" href="@AdminUi.With(req, ("rating", null))">Show all ratings</a> }
+        </div>
+    </aside>
+    <div class="span-8 keep">
+        <form method="get" class="toolbar">
+            @if (rating.HasValue) { <input type="hidden" name="rating" value="@rating" /> }
+            <label class="field q" style="flex:1"><svg><use href="#i-search" /></svg><input name="q" value="@ViewBag.Q" placeholder="Company, customer, words in review" style="width:100%" /></label>
+        </form>
+        <div class="card card-pad">
+            @if (Model.Items.Count == 0)
+            {
+                <partial name="_Empty" model="@(("i-star", "No reviews", "Nothing matches this filter."))" />
+            }
+            @foreach (var rv in Model.Items)
+            {
+                <div class="review-card">
+                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                        <span class="av sm round" style="--h:@AdminUi.Hue(rv.UserId)">@AdminUi.Initials(rv.UserName)</span>
+                        <a href="/admin/customers/@rv.UserId"><b>@AdminUi.Name(rv.UserName)</b></a>
+                        <span class="muted">reviewed</span>
+                        <a href="/admin/companies/@rv.BusinessId"><b>@rv.BusinessName</b></a>
+                        @AdminUi.Stars(rv.Rating)
+                        <span class="muted" style="margin-left:auto" title="@AdminUi.DateTimeText(rv.CreatedAt)">@AdminUi.Ago(rv.CreatedAt)</span>
+                        <form method="post" asp-antiforgery="true" action="/admin/reviews/@rv.ReviewId/delete" class="inline" data-confirm="Delete this review? This cannot be undone.">
+                            <button class="btn ghost xs" type="submit" title="Delete review"><svg><use href="#i-trash" /></svg></button>
+                        </form>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(rv.Comment)) { <p>@rv.Comment</p> }
+                </div>
+            }
+        </div>
+        <partial name="_Pager" model="@((Model.Page, Model.TotalPages, Model.Total, Model.From, Model.To, "reviews"))" />
+    </div>
+</div>

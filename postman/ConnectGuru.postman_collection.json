@@ -1,0 +1,429 @@
+{
+  "info": {
+    "_postman_id": "c6b1a2e0-1111-4a2a-9a2a-connectguru001",
+    "name": "ConnectGuru API",
+    "description": "End-to-end flow: register -> login -> get/update profile -> categories -> create/update business -> admin moderation. Run requests top to bottom inside each folder; tokens and IDs are captured automatically into collection variables by the Tests scripts on Register/Login/Create requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://localhost:7189" },
+    { "key": "userEmail", "value": "testuser1@example.com" },
+    { "key": "userPassword", "value": "Password123" },
+    { "key": "businessEmail", "value": "testbiz1@example.com" },
+    { "key": "businessPassword", "value": "Password123" },
+    { "key": "adminEmail", "value": "testadmin1@example.com" },
+    { "key": "adminPassword", "value": "Password123" },
+    { "key": "userToken", "value": "" },
+    { "key": "businessToken", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "categoryId", "value": "" },
+    { "key": "businessId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Register (creates a User-role account)",
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "auth": { "type": "noauth" },
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"fullName\": \"Test User\",\n  \"email\": \"{{userEmail}}\",\n  \"phoneNumber\": \"9000000001\",\n  \"password\": \"{{userPassword}}\",\n  \"address\": \"1 Test Street\",\n  \"city\": \"Pune\",\n  \"state\": \"Maharashtra\",\n  \"country\": \"India\",\n  \"pincode\": \"411001\",\n  \"gender\": \"Male\",\n  \"dateOfBirth\": \"1995-05-15\"\n}"
+            },
+            "url": "{{baseUrl}}/api/Auth/register",
+            "description": "Creates the account you'll use for the User Profile flow. Registration always assigns the 'User' role -- see the README item below for how to promote a user to Business/Admin for the other folders."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registered (201) or already exists (409)', function () {",
+                  "    pm.expect([201, 409]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 201) {",
+                  "    var json = pm.response.json();",
+                  "    pm.collectionVariables.set('userId', json.data.userId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "README - promote a user to Business/Admin (run in MySQL, not Postman)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "noauth" },
+            "url": "{{baseUrl}}/api/Categories",
+            "description": "This request is just a placeholder/reminder -- there is no API endpoint to become Business or Admin. Register two more accounts (use businessEmail / adminEmail below, or edit the Register request's body), then run this SQL against ConnectGuru_MobileDatabase:\n\nINSERT INTO Roles (RoleName) SELECT 'Business' WHERE NOT EXISTS (SELECT 1 FROM Roles WHERE RoleName='Business');\nINSERT INTO Roles (RoleName) SELECT 'Admin' WHERE NOT EXISTS (SELECT 1 FROM Roles WHERE RoleName='Admin');\n\nINSERT INTO UserRoles (UserId, RoleId, CreatedAt)\nSELECT u.UserId, r.RoleId, NOW() FROM Users u, Roles r\nWHERE u.Email = 'testbiz1@example.com' AND r.RoleName = 'Business';\n\nINSERT INTO UserRoles (UserId, RoleId, CreatedAt)\nSELECT u.UserId, r.RoleId, NOW() FROM Users u, Roles r\nWHERE u.Email = 'testadmin1@example.com' AND r.RoleName = 'Admin';\n\nThen use the two Login requests below for those accounts."
+          }
+        },
+        {
+          "name": "Login as User",
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "auth": { "type": "noauth" },
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/Auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login succeeded', function () { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "pm.collectionVariables.set('userToken', json.data.token);",
+                  "pm.collectionVariables.set('userId', json.data.userId);",
+                  "console.log('Role returned:', json.data.role);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as Business",
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "auth": { "type": "noauth" },
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"email\": \"{{businessEmail}}\",\n  \"password\": \"{{businessPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/Auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login succeeded', function () { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "pm.collectionVariables.set('businessToken', json.data.token);",
+                  "console.log('Role returned (should be Business):', json.data.role);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as Admin",
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "auth": { "type": "noauth" },
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/Auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login succeeded', function () { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "pm.collectionVariables.set('adminToken', json.data.token);",
+                  "console.log('Role returned (should be Admin):', json.data.role);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. User Profile (get / update)",
+      "item": [
+        {
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{userToken}}", "type": "string" } ] },
+            "url": "{{baseUrl}}/api/User/profile"
+          }
+        },
+        {
+          "name": "Update My Profile (partial)",
+          "request": {
+            "method": "PATCH",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{userToken}}", "type": "string" } ] },
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"fullName\": \"Test User Updated\",\n  \"city\": \"Mumbai\"\n}"
+            },
+            "url": "{{baseUrl}}/api/User/profile",
+            "description": "Only fields you include are changed; omit anything you don't want to touch."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Categories",
+      "item": [
+        {
+          "name": "Get All Categories (public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "noauth" },
+            "url": "{{baseUrl}}/api/Categories"
+          }
+        },
+        {
+          "name": "Create Category (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{adminToken}}", "type": "string" } ] },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "CategoryName", "value": "Electricians", "type": "text" },
+                { "key": "Description", "value": "Electrical repair and installation services", "type": "text" },
+                { "key": "Image", "type": "file", "src": [], "disabled": true }
+              ]
+            },
+            "url": "{{baseUrl}}/api/Categories",
+            "description": "Requires an Admin token. Enable the Image row and attach a file if you want to test image upload."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    var json = pm.response.json();",
+                  "    pm.collectionVariables.set('categoryId', json.data.categoryId);",
+                  "}",
+                  "pm.test('Created or name already exists', function () { pm.expect([201, 409]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Category By Id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "noauth" },
+            "url": "{{baseUrl}}/api/Categories/{{categoryId}}"
+          }
+        },
+        {
+          "name": "Update Category (Admin)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{adminToken}}", "type": "string" } ] },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "CategoryName", "value": "Electricians", "type": "text" },
+                { "key": "Description", "value": "Updated description", "type": "text" },
+                { "key": "Image", "type": "file", "src": [], "disabled": true }
+              ]
+            },
+            "url": "{{baseUrl}}/api/Categories/{{categoryId}}"
+          }
+        },
+        {
+          "name": "Update Category Status (Admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{adminToken}}", "type": "string" } ] },
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"isActive\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/Categories/{{categoryId}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Business",
+      "item": [
+        {
+          "name": "Create Business (Business role)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{businessToken}}", "type": "string" } ] },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "BusinessName", "value": "Sharma Electricals", "type": "text" },
+                { "key": "Email", "value": "sharma@example.com", "type": "text" },
+                { "key": "PhoneNumber", "value": "9876543210", "type": "text" },
+                { "key": "Address", "value": "12 MG Road", "type": "text" },
+                { "key": "City", "value": "Pune", "type": "text" },
+                { "key": "State", "value": "Maharashtra", "type": "text" },
+                { "key": "Country", "value": "India", "type": "text" },
+                { "key": "Pincode", "value": "411001", "type": "text" },
+                { "key": "Description", "value": "Electrical repair services", "type": "text" },
+                { "key": "CategoryIds", "value": "{{categoryId}}", "type": "text" },
+                { "key": "Services[0].ServiceName", "value": "Wiring", "type": "text" },
+                { "key": "Services[0].Description", "value": "Home wiring", "type": "text" },
+                { "key": "Services[1].ServiceName", "value": "AC Repair", "type": "text" },
+                { "key": "Images", "type": "file", "src": [], "disabled": true }
+              ]
+            },
+            "url": "{{baseUrl}}/api/Businesses",
+            "description": "Run 'Create Category (Admin)' first so {{categoryId}} is set. New business is always created with Status=Pending -- see the Admin folder to approve it. Enable the Images row (repeat it for multiple files) to test uploads."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    var json = pm.response.json();",
+                  "    pm.collectionVariables.set('businessId', json.data.businessId);",
+                  "}",
+                  "pm.test('Created or already have one', function () { pm.expect([201, 409]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get My Business",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{businessToken}}", "type": "string" } ] },
+            "url": "{{baseUrl}}/api/Businesses/my",
+            "description": "Returns the business plus its Categories, Services and Images arrays."
+          }
+        },
+        {
+          "name": "Update My Business",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{businessToken}}", "type": "string" } ] },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "BusinessName", "value": "Sharma Electricals & Sons", "type": "text" },
+                { "key": "Description", "value": "Updated description", "type": "text" },
+                { "key": "Services[0].ServiceName", "value": "Fan Installation", "type": "text" },
+                { "key": "Services[0].Description", "value": "New service, no ServiceId = insert", "type": "text" },
+                { "key": "NewImages", "type": "file", "src": [], "disabled": true },
+                { "key": "RemoveImageIds", "value": "1", "type": "text", "disabled": true }
+              ]
+            },
+            "url": "{{baseUrl}}/api/Businesses/my",
+            "description": "Every field is optional -- only send what you want to change. Leave CategoryIds/Services out entirely to leave them untouched. To update an existing service instead of adding one, include 'Services[0].ServiceId' = its real id."
+          }
+        },
+        {
+          "name": "Get Approved Businesses (public list)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "noauth" },
+            "url": "{{baseUrl}}/api/Businesses",
+            "description": "Only returns businesses with Status=Approved -- will be empty until the Admin folder approves one."
+          }
+        },
+        {
+          "name": "Get Approved Business By Id (public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "noauth" },
+            "url": "{{baseUrl}}/api/Businesses/{{businessId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Admin - Business Moderation",
+      "item": [
+        {
+          "name": "Get Pending Businesses",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{adminToken}}", "type": "string" } ] },
+            "url": "{{baseUrl}}/api/Businesses/admin/pending"
+          }
+        },
+        {
+          "name": "Get Business By Id (Admin, any status)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{adminToken}}", "type": "string" } ] },
+            "url": "{{baseUrl}}/api/Businesses/admin/{{businessId}}"
+          }
+        },
+        {
+          "name": "Approve Business",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{adminToken}}", "type": "string" } ] },
+            "url": "{{baseUrl}}/api/Businesses/admin/{{businessId}}/approve"
+          }
+        },
+        {
+          "name": "Reject Business",
+          "request": {
+            "method": "PATCH",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{adminToken}}", "type": "string" } ] },
+            "body": {
+              "mode": "raw",
+              "options": { "raw": { "language": "json" } },
+              "raw": "{\n  \"rejectionReason\": \"Incomplete address information\"\n}"
+            },
+            "url": "{{baseUrl}}/api/Businesses/admin/{{businessId}}/reject",
+            "description": "Only run this OR Approve, not both (a rejected business can't then be approved without the owner re-updating it)."
+          }
+        },
+        {
+          "name": "Suspend Business",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "auth": { "type": "bearer", "bearer": [ { "key": "token", "value": "{{adminToken}}", "type": "string" } ] },
+            "url": "{{baseUrl}}/api/Businesses/admin/{{businessId}}/suspend",
+            "description": "Run this only after Approve, to test taking a live business down."
+          }
+        }
+      ]
+    }
+  ]
+}

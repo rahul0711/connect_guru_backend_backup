@@ -1,0 +1,50 @@
+@model Connect_Guru.Models.Loyalty.MerchantQrCode
+@using Connect_Guru.Services.Loyalty
+@{
+    Layout = null;
+    string name = ViewBag.BusinessName;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>QR · @name</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #f1ede8; font-family: Inter, system-ui, sans-serif; color: #1f2430; display: grid; place-items: center; min-height: 100vh; padding: 24px; }
+        .poster { width: 420px; max-width: 100%; background: linear-gradient(160deg, #fff8f1, #ffeedd); border-radius: 28px; padding: 34px 30px 26px; text-align: center; box-shadow: 0 30px 60px -30px rgba(31, 36, 48, .35); border: 1px solid #f3dcc6; }
+        .brand { display: inline-flex; align-items: center; gap: 10px; font: 800 22px "Plus Jakarta Sans", sans-serif; letter-spacing: -.02em; }
+        .brand img { width: 44px; height: 44px; border-radius: 12px; background: #fff; }
+        .brand em { color: #f07a2b; font-style: normal; }
+        h1 { font: 800 28px/1.15 "Plus Jakarta Sans", sans-serif; letter-spacing: -.02em; margin: 18px 0 4px; }
+        .sub { color: #5d5348; margin: 0 0 20px; }
+        #qr { display: inline-block; background: #fff; padding: 16px; border-radius: 20px; border: 1px solid #f0e3d6; }
+        .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 22px 0 8px; font-size: 12.5px; font-weight: 600; color: #5d5348; }
+        .steps b { display: block; width: 26px; height: 26px; margin: 0 auto 6px; border-radius: 50%; background: #f07a2b; color: #fff; line-height: 26px; }
+        .label { font-size: 12px; color: #8a909c; margin-top: 12px; }
+        .print { margin-top: 20px; text-align: center; }
+        .print button { font: 600 14px Inter, sans-serif; border: 0; background: #1f2430; color: #fff; padding: 12px 20px; border-radius: 12px; cursor: pointer; }
+        @@media print { body { background: #fff; padding: 0; } .poster { box-shadow: none; } .print { display: none; } }
+    </style>
+</head>
+<body>
+    <div>
+        <div class="poster">
+            <div class="brand"><img src="~/admin/img/logo-160.png" alt="" />connect<em>guru</em></div>
+            <h1>Earn rewards at<br />@name</h1>
+            <p class="sub">Scan with the Connect Guru app after you pay.</p>
+            <div id="qr"></div>
+            <div class="steps"><div><b>1</b>Pay as usual</div><div><b>2</b>Scan this QR</div><div><b>3</b>Enter bill &amp; earn</div></div>
+            <div class="label">@(Model.Label ?? "QR") · @Model.QrToken[..Math.Min(8, Model.QrToken.Length)]…</div>
+        </div>
+        <div class="print"><button type="button" onclick="window.print()">Print poster</button></div>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script>new QRCode(document.getElementById("qr"), { text: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ClaimService.QrPayload(Model.QrToken))), width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });</script>
+</body>
+</html>

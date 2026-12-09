@@ -1,0 +1,123 @@
+@model List<Plan>
+@{
+    ViewBag.Title = "Subscription plans";
+    var features = (Dictionary<int, List<PlanFeature>>)ViewBag.Features;
+    var subs = (Dictionary<int, (int Active, int Total)>)ViewBag.Subscribers;
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Business</div>
+        <h1 class="h1">Subscription <em>plans</em></h1>
+        <p class="lede">The plans companies can choose in the app. Any plan priced above ₹0 counts as <b>Pro</b> and unlocks customer contact details.</p>
+    </div>
+    <div class="actions">
+        <a class="btn" href="/admin/payments#subs">Who is on which plan</a>
+        <button class="btn accent" type="button" data-open="dlg-plan-new">+ New plan</button>
+    </div>
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="card"><partial name="_Empty" model="@(("i-sparkle", "No plans yet", "Create the first plan with “New plan”."))" /></div>
+}
+
+<div class="plan-grid">
+    @foreach (var p in Model)
+    {
+        var f = features.GetValueOrDefault(p.PlanId) ?? new List<PlanFeature>();
+        var s = subs.GetValueOrDefault(p.PlanId);
+        <section class="card plan @(p.Price > 0 ? "paid" : "") @(p.IsActive ? "" : "off")">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="name">@p.PlanName</span>
+                @if (p.Price > 0) { <span class="pill pro">★ Pro</span> } else { <span class="pill plain">Free</span> }
+                <span style="margin-left:auto">@AdminUi.Pill(p.IsActive ? "Active" : "Inactive", p.IsActive ? "Active" : "Deactivated")</span>
+            </div>
+            <div class="price">@AdminUi.Money(p.Price)<small> / @(p.DurationInDays) days</small></div>
+            @if (!string.IsNullOrWhiteSpace(p.Description)) { <p class="muted" style="margin:0">@p.Description</p> }
+            <div class="muted" style="font-size:12.5px"><b style="color:var(--ink)">@s.Active</b> active subscriptions · @s.Total all-time</div>
+
+            <div>
+                <div class="eyebrow" style="margin-bottom:6px">Features</div>
+                @if (f.Count == 0) { <p class="muted" style="margin:0 0 8px;font-size:13px">No features listed yet.</p> }
+                <ul class="feat">
+                    @foreach (var x in f)
+                    {
+                        <li>
+                            <span class="tick"><svg><use href="#i-check" /></svg></span>
+                            <span>@x.FeatureName</span>
+                            <span class="val">@x.FeatureValue</span>
+                            <span class="acts">
+                                <button class="btn ghost xs" type="button" data-open="dlg-feat-@x.PlanFeatureId" title="Edit feature" aria-label="Edit feature">✎</button>
+                                <form method="post" asp-antiforgery="true" action="/admin/plans/features/@x.PlanFeatureId/delete" class="inline" data-confirm="Remove “@x.FeatureName” from @p.PlanName?">
+                                    <button class="btn ghost xs" type="submit" title="Remove feature" aria-label="Remove feature"><svg width="14" height="14"><use href="#i-trash" /></svg></button>
+                                </form>
+                            </span>
+                        </li>
+                    }
+                </ul>
+                <form method="post" asp-antiforgery="true" action="/admin/plans/@p.PlanId/features/add" class="feat-add" style="margin-top:8px">
+                    <input class="input" name="featureName" maxlength="150" required placeholder="Feature" aria-label="Feature name" />
+                    <input class="input" name="featureValue" maxlength="255" placeholder="Value (optional)" aria-label="Feature value" />
+                    <button class="btn sm" type="submit">Add</button>
+                </form>
+            </div>
+
+            <div class="card-actions" style="margin-top:4px">
+                <button class="btn sm" type="button" data-open="dlg-plan-@p.PlanId">Edit plan</button>
+                <form method="post" asp-antiforgery="true" action="/admin/plans/@p.PlanId/toggle" class="inline"
+                      data-confirm="@(p.IsActive ? $"Deactivate “{p.PlanName}”? Companies can no longer choose it (existing subscriptions keep running)." : $"Activate “{p.PlanName}”?")">
+                    <button class="btn sm @(p.IsActive ? "" : "good")" type="submit">@(p.IsActive ? "Deactivate" : "Activate")</button>
+                </form>
+                <form method="post" asp-antiforgery="true" action="/admin/plans/@p.PlanId/delete" class="inline" style="flex:0"
+                      data-confirm="@(s.Total > 0 ? $"“{p.PlanName}” has {s.Total} subscriptions, so the database will refuse to delete it. Deactivate it instead. Try anyway?" : $"Delete “{p.PlanName}” permanently?")">
+                    <button class="btn sm danger" type="submit" title="Delete plan" aria-label="Delete plan"><svg><use href="#i-trash" /></svg></button>
+                </form>
+            </div>
+        </section>
+
+        <dialog class="modal" id="dlg-plan-@p.PlanId">
+            <form method="post" asp-antiforgery="true" action="/admin/plans/@p.PlanId/edit">
+                <div class="m-body form">
+                    <h3>Edit plan</h3>
+                    <div><label class="lbl" for="pn-@p.PlanId">Plan name</label><input class="input" id="pn-@p.PlanId" name="planName" value="@p.PlanName" maxlength="100" required /></div>
+                    <div class="form-2">
+                        <div><label class="lbl" for="pp-@p.PlanId">Price (₹)</label><input class="input" id="pp-@p.PlanId" name="price" type="number" min="0" step="0.01" value="@p.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)" required /><div class="hint">0 = Free plan</div></div>
+                        <div><label class="lbl" for="pd-@p.PlanId">Duration (days)</label><input class="input" id="pd-@p.PlanId" name="durationInDays" type="number" min="1" value="@p.DurationInDays" required /></div>
+                    </div>
+                    <div><label class="lbl" for="pde-@p.PlanId">Description</label><textarea class="input" id="pde-@p.PlanId" name="description" rows="2">@p.Description</textarea></div>
+                    @if (s.Active > 0) { <div class="hint">@s.Active companies are on this plan. A new price applies to new purchases only.</div> }
+                </div>
+                <div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn accent" type="submit">Save</button></div>
+            </form>
+        </dialog>
+        @foreach (var x in f)
+        {
+            <dialog class="modal" id="dlg-feat-@x.PlanFeatureId">
+                <form method="post" asp-antiforgery="true" action="/admin/plans/features/@x.PlanFeatureId/edit">
+                    <div class="m-body form">
+                        <h3>Edit feature</h3>
+                        <div><label class="lbl" for="fn-@x.PlanFeatureId">Feature</label><input class="input" id="fn-@x.PlanFeatureId" name="featureName" value="@x.FeatureName" maxlength="150" required /></div>
+                        <div><label class="lbl" for="fv-@x.PlanFeatureId">Value (optional)</label><input class="input" id="fv-@x.PlanFeatureId" name="featureValue" value="@x.FeatureValue" maxlength="255" /></div>
+                    </div>
+                    <div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn accent" type="submit">Save</button></div>
+                </form>
+            </dialog>
+        }
+    }
+</div>
+
+<dialog class="modal" id="dlg-plan-new">
+    <form method="post" asp-antiforgery="true" action="/admin/plans/create">
+        <div class="m-body form">
+            <h3>New plan</h3>
+            <div><label class="lbl" for="pn-new">Plan name</label><input class="input" id="pn-new" name="planName" maxlength="100" required placeholder="e.g. Pro Quarterly" /></div>
+            <div class="form-2">
+                <div><label class="lbl" for="pp-new">Price (₹)</label><input class="input" id="pp-new" name="price" type="number" min="0" step="0.01" required placeholder="2499" /><div class="hint">0 = Free plan</div></div>
+                <div><label class="lbl" for="pd-new">Duration (days)</label><input class="input" id="pd-new" name="durationInDays" type="number" min="1" required placeholder="90" /></div>
+            </div>
+            <div><label class="lbl" for="pde-new">Description</label><textarea class="input" id="pde-new" name="description" rows="2" placeholder="Shown to companies when they choose a plan"></textarea></div>
+            <div class="hint">You can add features (e.g. “Customer contacts: Unlimited”) after creating it.</div>
+        </div>
+        <div class="m-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn accent" type="submit">Create plan</button></div>
+    </form>
+</dialog>

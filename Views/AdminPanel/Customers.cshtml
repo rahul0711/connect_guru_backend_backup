@@ -1,0 +1,81 @@
+@model PagedResult<UserRow>
+@{
+    ViewBag.Title = "Customers";
+    var req = Context.Request;
+    var counts = (Dictionary<string, int>)ViewBag.RoleCounts;
+    string? role = ViewBag.Role; string? status = ViewBag.Status; string sort = ViewBag.Sort;
+    var tabs = new[] { ("", "Everyone"), ("User", "Customers"), ("Business", "Company owners"), ("Admin", "Admins") };
+}
+
+<div class="page-head">
+    <div>
+        <div class="eyebrow">People</div>
+        <h1 class="h1">Everyone on <em>ConnectGuru</em></h1>
+        <p class="lede">Every account in the app: customers who post requirements, company owners, and admins. Open a person to see everything they have done.</p>
+    </div>
+</div>
+
+<div class="toolbar">
+    <div class="seg">
+        @foreach (var (key, label) in tabs)
+        {
+            <a class="@((role ?? "") == key ? "on" : "")" href="@AdminUi.With(req, ("role", key))">@label <span class="n">@counts.GetValueOrDefault(key)</span></a>
+        }
+    </div>
+    <span class="spacer"></span>
+    <form method="get" class="toolbar" style="margin:0" data-autosubmit>
+        <input type="hidden" name="role" value="@role" />
+        <label class="field q"><svg><use href="#i-search" /></svg><input name="q" value="@ViewBag.Q" placeholder="Name, email, phone, city" /></label>
+        <label class="field"><span class="sr">Status</span>
+            <select name="status">
+                <option value="">Any status</option>
+                <option value="Active" selected="@(status == "Active")">Active</option>
+                <option value="Inactive" selected="@(status == "Inactive")">Inactive</option>
+            </select>
+        </label>
+        <label class="field"><span class="sr">Sort</span>
+            <select name="sort">
+                <option value="newest" selected="@(sort == "newest")">Newest first</option>
+                <option value="oldest" selected="@(sort == "oldest")">Oldest first</option>
+                <option value="name" selected="@(sort == "name")">Name A–Z</option>
+                <option value="demands" selected="@(sort == "demands")">Most requirements</option>
+            </select>
+        </label>
+    </form>
+</div>
+
+<div class="card">
+    @if (Model.Items.Count == 0)
+    {
+        <partial name="_Empty" model="@(("i-users", "No one matches", "Try a different search or filter."))" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="t">
+                <thead><tr><th>Person</th><th>Phone</th><th>City</th><th>Role</th><th class="num">Requirements</th><th>Company</th><th>Joined</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var u in Model.Items)
+                    {
+                        <tr data-href="/admin/customers/@u.UserId">
+                            <td>
+                                <div class="who">
+                                    <span class="av round" style="--h:@AdminUi.Hue(u.UserId)">@AdminUi.Initials(AdminUi.Name(u.FullName, u.PhoneNumber))</span>
+                                    <div><b><a href="/admin/customers/@u.UserId">@AdminUi.Name(u.FullName, "Unnamed (OTP sign-up)")</a></b><span>@(string.IsNullOrEmpty(u.Email) ? "No email" : u.Email)</span></div>
+                                </div>
+                            </td>
+                            <td class="mono nowrap">@u.PhoneNumber</td>
+                            <td>@(u.City ?? "—")</td>
+                            <td><span class="pill plain @(u.Role == "Business" ? "violet" : u.Role == "Admin" ? "accent" : "blue")">@AdminUi.RoleLabel(u.Role)</span></td>
+                            <td class="num">@u.DemandCount</td>
+                            <td>@if (u.BusinessId.HasValue) { <a href="/admin/companies/@u.BusinessId">@u.BusinessName</a> } else { <span class="muted">—</span> }</td>
+                            <td class="nowrap" title="@AdminUi.DateTimeText(u.CreatedAt)">@AdminUi.Date(u.CreatedAt)</td>
+                            <td>@AdminUi.Pill(u.Status)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+<partial name="_Pager" model="@((Model.Page, Model.TotalPages, Model.Total, Model.From, Model.To, "people"))" />

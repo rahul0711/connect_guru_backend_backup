@@ -1,0 +1,127 @@
+@model PaymentsVm
+@using System.Text.Json
+@{
+    ViewBag.Title = "Payments & plans";
+    var req = Context.Request;
+    string? status = ViewBag.Status;
+    var p = Model.Payments;
+    var chart = new
+    {
+        revenue = new { labels = Model.RevenueByMonth.Select(m => m.Label), values = Model.RevenueByMonth.Select(m => m.Amount) },
+        plans = new { labels = Model.PlanMix.Keys, values = Model.PlanMix.Values },
+    };
+    var planColors = new[] { "var(--accent)", "var(--marigold)", "var(--ink-3)", "var(--green)", "var(--violet)", "var(--blue)" };
+    var tabs = new[] { ("", "All", Model.SuccessCount + Model.FailedCount + Model.PendingCount), ("Success", "Paid", Model.SuccessCount), ("Failed", "Failed", Model.FailedCount) };
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Business</div>
+        <h1 class="h1">Payments <em>&amp; plans</em></h1>
+        <p class="lede">Razorpay payments from companies and who is on which plan right now.</p>
+    </div>
+</div>
+
+<section class="kpis">
+    <div class="card kpi t-green"><div class="label"><span class="glyph"><svg><use href="#i-rupee" /></svg></span>Total revenue</div><div class="value">@AdminUi.Money(Model.RevenueTotal, compact: true)</div><div class="foot"><span>@Model.SuccessCount successful payments</span></div></div>
+    <div class="card kpi"><div class="label"><span class="glyph"><svg><use href="#i-calendar" /></svg></span>This month</div><div class="value">@AdminUi.Money(Model.RevenueThisMonth, compact: true)</div><div class="foot"><span>@AdminUi.Now.ToString("MMMM yyyy")</span></div></div>
+    <div class="card kpi t-violet"><div class="label"><span class="glyph"><svg><use href="#i-sparkle" /></svg></span>Active subscriptions</div><div class="value">@Model.ActiveSubscriptions.Count<small>@Model.ActiveSubscriptions.Count(s => s.Price > 0) paid</small></div><div class="foot"><span>Across all companies</span></div></div>
+    <div class="card kpi t-blue"><div class="label"><span class="glyph"><svg><use href="#i-alert" /></svg></span>Failed / unfinished</div><div class="value">@(Model.FailedCount + Model.PendingCount)</div><div class="foot"><span>@Model.FailedCount failed · @Model.PendingCount not completed</span></div></div>
+</section>
+
+<div class="grid g-12" style="margin-bottom:18px">
+    <section class="card span-8">
+        <div class="card-head"><h2 class="h2">Revenue <span class="muted">· last 12 months</span></h2></div>
+        <div class="chart-box"><canvas id="chart-revenue" aria-label="Revenue by month"></canvas></div>
+    </section>
+    <section class="card span-4">
+        <div class="card-head"><h2 class="h2">Plan mix <span class="muted">· active</span></h2></div>
+        <div class="donut-wrap">
+            <div class="chart-box" style="position:relative"><canvas id="chart-plans" aria-label="Active plans"></canvas>
+                <div class="donut-center"><div><b>@Model.ActiveSubscriptions.Count</b><span>active</span></div></div></div>
+            <ul class="keylist">
+                @{ var ci = 0; }
+                @foreach (var kv in Model.PlanMix) { <li><i style="background:@planColors[ci++ % planColors.Length]"></i>@kv.Key<b>@kv.Value</b></li> }
+            </ul>
+        </div>
+    </section>
+</div>
+
+<div class="tabs" data-tabs role="tablist">
+    <button data-tab="payments" role="tab">Payments <span class="n">@p.Total</span></button>
+    <button data-tab="subs" role="tab">Active subscriptions <span class="n">@Model.ActiveSubscriptions.Count</span></button>
+</div>
+
+<div class="tab-panel" data-panel="payments">
+    <div class="toolbar">
+        <div class="seg">
+            @foreach (var (key, label, n) in tabs)
+            {
+                <a class="@((status ?? "") == key ? "on" : "")" href="@AdminUi.With(req, ("status", key))#payments">@label <span class="n">@n</span></a>
+            }
+        </div>
+        <span class="spacer"></span>
+        <form method="get" class="toolbar" style="margin:0">
+            <input type="hidden" name="status" value="@status" />
+            <label class="field q"><svg><use href="#i-search" /></svg><input name="q" value="@ViewBag.Q" placeholder="Company, order id, payment id" /></label>
+        </form>
+    </div>
+    <div class="card">
+        @if (p.Items.Count == 0)
+        {
+            <partial name="_Empty" model="@(("i-card", "No payments", "Nothing matches this filter."))" />
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="t">
+                    <thead><tr><th>Company</th><th>Plan</th><th class="num">Amount</th><th>Razorpay order</th><th>Payment id</th><th>Date</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var x in p.Items)
+                        {
+                            <tr data-href="/admin/companies/@x.BusinessId">
+                                <td><div class="who"><span class="av sm" style="--h:@AdminUi.Hue(x.BusinessId)">@AdminUi.Initials(x.BusinessName)</span><a href="/admin/companies/@x.BusinessId"><b>@x.BusinessName</b></a></div></td>
+                                <td>@(x.PlanName ?? "—")</td>
+                                <td class="num"><b>@AdminUi.Money(x.Amount)</b></td>
+                                <td class="mono">@(x.OrderId ?? "—")</td>
+                                <td class="mono">@(x.GatewayPaymentId ?? "—")</td>
+                                <td class="nowrap">@AdminUi.DateTimeText(x.PaidAt ?? x.CreatedAt)</td>
+                                <td>@AdminUi.Pill(x.Status)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+    <partial name="_Pager" model="@((p.Page, p.TotalPages, p.Total, p.From, p.To, "payments"))" />
+</div>
+
+<div class="tab-panel" data-panel="subs">
+    <div class="card">
+        <div class="table-wrap">
+            <table class="t">
+                <thead><tr><th>Company</th><th>Plan</th><th class="num">Price</th><th>Started</th><th>Ends</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var s in Model.ActiveSubscriptions)
+                    {
+                        var daysLeft = (s.EndDate - AdminUi.Now).Days;
+                        <tr data-href="/admin/companies/@s.BusinessId">
+                            <td><a href="/admin/companies/@s.BusinessId"><b>@s.BusinessName</b></a></td>
+                            <td>@if (s.Price > 0) { <span class="pill pro">★ @s.PlanName</span> } else { <span class="pill plain">@s.PlanName</span> }</td>
+                            <td class="num">@AdminUi.Money(s.Price)</td>
+                            <td>@AdminUi.Date(s.StartDate)</td>
+                            <td class="nowrap">@AdminUi.Date(s.EndDate) <span class="muted">· @(daysLeft >= 0 ? daysLeft + "d left" : "ended")</span></td>
+                            <td>@AdminUi.Pill(s.Status)</td>
+                        </tr>
+                    }
+                    @if (Model.ActiveSubscriptions.Count == 0) { <tr><td colspan="6" class="muted">No active subscriptions.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script type="application/json" id="chart-data">@Html.Raw(JsonSerializer.Serialize(chart))</script>
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+}

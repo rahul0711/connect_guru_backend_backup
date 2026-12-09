@@ -1,0 +1,39 @@
+@model (List<ResponseRow> Items, string Context)
+<div class="card">
+    @if (Model.Items.Count == 0)
+    {
+        <partial name="_Empty" model="@(("i-reply", "No responses", Model.Context == "business" ? "This company hasn't responded to any requirement yet." : "No company has responded yet."))" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="t">
+                <thead><tr>
+                    @if (Model.Context != "business") { <th>Company</th> }
+                    <th>Requirement</th>
+                    @if (Model.Context != "customer") { <th>Customer</th> }
+                    <th>Message</th><th>Status</th><th>When</th>
+                </tr></thead>
+                <tbody>
+                    @foreach (var r in Model.Items)
+                    {
+                        <tr data-href="/admin/requirements/@r.DemandId">
+                            @if (Model.Context != "business")
+                            {
+                                <td><div class="who"><span class="av sm" style="--h:@AdminUi.Hue(r.BusinessId)">@AdminUi.Initials(r.BusinessName)</span><a href="/admin/companies/@r.BusinessId"><b>@r.BusinessName</b></a></div></td>
+                            }
+                            <td class="clip"><a href="/admin/requirements/@r.DemandId">@r.DemandTitle</a></td>
+                            @if (Model.Context != "customer")
+                            {
+                                <td class="nowrap"><a href="/admin/customers/@r.CustomerId">@AdminUi.Name(r.CustomerName)</a></td>
+                            }
+                            <td class="wrap">@AdminUi.Truncate(r.Message, 160)</td>
+                            <td>@AdminUi.Pill(r.Status)</td>
+                            <td class="nowrap" title="@AdminUi.DateTimeText(r.CreatedAt)">@AdminUi.Ago(r.CreatedAt)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

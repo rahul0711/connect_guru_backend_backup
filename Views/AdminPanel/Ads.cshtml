@@ -1,0 +1,65 @@
+@model List<Advertisement>
+@{ ViewBag.Title = "Advertisements"; }
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Business</div>
+        <h1 class="h1">Advertisements</h1>
+        <p class="lede">Banners shown in the app. Create, edit, schedule, turn on/off or delete them.</p>
+    </div>
+    <div class="actions">
+        <button class="btn accent" type="button" data-open="dlg-ad-new">+ New advertisement</button>
+    </div>
+</div>
+@if (ViewBag.Error is string err)
+{
+    <div class="notice"><svg><use href="#i-alert" /></svg><div>@err</div></div>
+}
+@if (Model.Count == 0 && ViewBag.Error == null)
+{
+    <div class="card"><partial name="_Empty" model="@(("i-megaphone", "No advertisements yet", "Create one with “New advertisement”."))" /></div>
+}
+<div class="board" style="columns: 3 300px">
+    @foreach (var a in Model)
+    {
+        var img = AdminUi.Img(a.BannerImageUrl, "ads");
+        var now = AdminUi.Now;
+        var scheduled = (a.StartDate.HasValue && a.StartDate > now) || (a.EndDate.HasValue && a.EndDate < now);
+        <div class="pin" style="cursor:default">
+            <div class="pin-cover">
+                <div class="pin-badges">@AdminUi.Pill(a.IsActive ? (scheduled ? "Pending" : "Active") : "Inactive", a.IsActive ? (scheduled ? "Outside schedule" : "Live") : "Off")<span class="pill plain">@a.Placement</span></div>
+                @if (img != null) { <img src="@img" alt="" loading="lazy" style="min-height:120px" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'" /> }
+                <div class="gen-cover" style="--h:@AdminUi.Hue(a.AdvertisementId + 11);@(img != null ? "display:none" : "")"><span class="mono-big" style="font-size:40px">@a.Title</span></div>
+            </div>
+            <div class="pin-body">
+                <h3 class="pin-title">@a.Title</h3>
+                <div class="muted" style="font-size:12.5px;margin-bottom:12px">
+                    @(a.TargetUrl ?? "No link") · order @a.DisplayOrder<br />
+                    @(a.StartDate.HasValue || a.EndDate.HasValue ? $"{AdminUi.DateTimeText(a.StartDate)} → {AdminUi.DateTimeText(a.EndDate)}" : "No schedule (always on)")
+                </div>
+                <div class="card-actions">
+                    <button class="btn sm" type="button" data-open="dlg-ad-@a.AdvertisementId">Edit</button>
+                    <form method="post" asp-antiforgery="true" action="/admin/ads/@a.AdvertisementId/toggle" class="inline">
+                        <button class="btn sm @(a.IsActive ? "" : "good")" type="submit">@(a.IsActive ? "Turn off" : "Turn on")</button>
+                    </form>
+                    <form method="post" asp-antiforgery="true" action="/admin/ads/@a.AdvertisementId/delete" class="inline" style="flex:0" data-confirm="Delete “@a.Title”? This cannot be undone.">
+                        <button class="btn sm danger" type="submit" title="Delete" aria-label="Delete advertisement"><svg><use href="#i-trash" /></svg></button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@foreach (var a in Model)
+{
+    <dialog class="modal wide" id="dlg-ad-@a.AdvertisementId">
+        <form method="post" asp-antiforgery="true" action="/admin/ads/@a.AdvertisementId/edit" enctype="multipart/form-data">
+            <partial name="_AdForm" model="a" />
+        </form>
+    </dialog>
+}
+<dialog class="modal wide" id="dlg-ad-new">
+    <form method="post" asp-antiforgery="true" action="/admin/ads/create" enctype="multipart/form-data">
+        <partial name="_AdForm" model="new Advertisement()" />
+    </form>
+</dialog>

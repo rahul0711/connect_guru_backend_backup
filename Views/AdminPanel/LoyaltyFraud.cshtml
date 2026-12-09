@@ -1,0 +1,68 @@
+@model PagedResult<Connect_Guru.Models.Loyalty.FraudFlag>
+@{
+    ViewBag.Title = "Fraud monitor";
+    var req = Context.Request;
+    var counts = (Dictionary<string, int>)ViewBag.Counts;
+    string? status = ViewBag.Status;
+    var tabs = new[] { ("Open", "Open"), ("Confirmed", "Confirmed"), ("Dismissed", "Dismissed"), ("All", "All") };
+    var ruleText = new Dictionary<string, string>
+    {
+        ["DuplicateClaim"] = "Same amount claimed twice within 10 minutes (blocked)",
+        ["DuplicateBill"] = "Bill number already used at this merchant (blocked)",
+        ["Velocity"] = "Too many claims at one merchant in a day (blocked)",
+        ["AmountOutlier"] = "Bill far above this merchant's normal (allowed, review it)",
+    };
+}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Loyalty &amp; Rewards · fraud monitoring</div>
+        <h1 class="h1">Fraud <em>monitor</em></h1>
+        <p class="lede">Automatic checks on every claim. Blocked attempts never credit points; unusual-but-allowed claims are flagged so you can roll them back inside the 48-hour window.</p>
+    </div>
+</div>
+<div class="toolbar">
+    <div class="seg">
+        @foreach (var (key, label) in tabs) { <a class="@((status ?? "All") == key ? "on" : "")" href="@AdminUi.With(req, ("status", key))">@label <span class="n">@counts.GetValueOrDefault(key == "All" ? "" : key)</span></a> }
+    </div>
+</div>
+<div class="card">
+    @if (Model.Items.Count == 0)
+    {
+        <partial name="_Empty" model="@(("i-check", "Nothing to review", "No fraud flags in this view."))" />
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="t">
+                <thead><tr><th>Severity</th><th>Check</th><th>Customer</th><th>Merchant</th><th>Claim</th><th>Details</th><th>When</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var f in Model.Items)
+                    {
+                        <tr>
+                            <td><span class="pill @(f.Severity == "High" ? "red" : f.Severity == "Medium" ? "amber" : "grey")">@f.Severity</span></td>
+                            <td><b>@AdminUi.StatusText(f.RuleCode)</b><br /><span class="muted" style="font-size:12px">@ruleText.GetValueOrDefault(f.RuleCode, "")</span></td>
+                            <td class="nowrap">@if (f.UserId.HasValue) { <a href="/admin/customers/@f.UserId">@AdminUi.Name(f.CustomerName)</a> } else { <span class="muted">—</span> }</td>
+                            <td class="nowrap">@if (f.BusinessId.HasValue) { <a href="/admin/loyalty/merchants/@f.BusinessId">@f.BusinessName</a> } else { <span class="muted">—</span> }</td>
+                            <td class="mono nowrap">@if (f.TxnRef != null) { <a href="/admin/loyalty/claims/@f.TxnRef">@f.TxnRef</a> } else { <span class="muted">blocked</span> }</td>
+                            <td class="wrap">@f.Details</td>
+                            <td class="nowrap" title="@AdminUi.DateTimeText(f.CreatedAt)">@AdminUi.Ago(f.CreatedAt)</td>
+                            <td><span class="pill plain @(f.Status == "Open" ? "amber" : f.Status == "Confirmed" ? "red" : "grey")">@f.Status</span></td>
+                            <td class="nowrap">
+                                @if (f.Status == "Open")
+                                {
+                                    <form method="post" asp-antiforgery="true" action="/admin/loyalty/fraud/@f.FraudFlagId/review" class="inline"><input type="hidden" name="status" value="Confirmed" /><button class="btn xs danger" type="submit">Confirm</button></form>
+                                    <form method="post" asp-antiforgery="true" action="/admin/loyalty/fraud/@f.FraudFlagId/review" class="inline"><input type="hidden" name="status" value="Dismissed" /><button class="btn xs" type="submit">Dismiss</button></form>
+                                }
+                                else
+                                {
+                                    <form method="post" asp-antiforgery="true" action="/admin/loyalty/fraud/@f.FraudFlagId/review" class="inline"><input type="hidden" name="status" value="Open" /><button class="btn xs ghost" type="submit">Re-open</button></form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+<partial name="_Pager" model="@((Model.Page, Model.TotalPages, Model.Total, Model.From, Model.To, "flags"))" />

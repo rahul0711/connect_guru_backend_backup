@@ -1,0 +1,33 @@
+@model DemandCard
+@{ var img = AdminUi.Img(Model.CoverImage, "demands"); }
+<a class="pin" href="/admin/requirements/@Model.DemandId">
+    <div class="pin-cover">
+        <div class="pin-badges">
+            @AdminUi.Pill(Model.Status)
+            @if (Model.ImageCount > 1) { <span class="pill plain"><svg width="12" height="12"><use href="#i-image" /></svg> @Model.ImageCount</span> }
+        </div>
+        @if (img != null)
+        {
+            <img src="@img" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'" />
+        }
+        <div class="gen-cover @(Model.DemandId % 2 == 0 ? "tall" : "")" style="--h:@AdminUi.Hue(Model.CategoryId * 7 + 3);@(img != null ? "display:none" : "")">
+            <span class="mono-big"><em>@(Model.CategoryName.Length > 0 ? Model.CategoryName[..1] : "?")</em>@(Model.CategoryName.Length > 1 ? Model.CategoryName[1..Math.Min(3, Model.CategoryName.Length)].ToLowerInvariant() : "")</span>
+        </div>
+    </div>
+    <div class="pin-body">
+        <div class="eyebrow" style="margin-bottom:6px">@Model.CategoryName</div>
+        <h3 class="pin-title">@Model.Title</h3>
+        @if (Model.Budget.HasValue) { <div class="budget">@AdminUi.Money(Model.Budget)</div> }
+        <p class="pin-text">@Model.Description</p>
+        <div class="pin-meta">
+            <span class="av sm round" style="--h:@AdminUi.Hue(Model.UserId)">@AdminUi.Initials(Model.UserName)</span>
+            <span class="grow"><b>@AdminUi.Name(Model.UserName)</b>@Model.City · @AdminUi.Ago(Model.CreatedAt)</span>
+        </div>
+        <div class="pin-stats">
+            <span title="Company responses"><svg><use href="#i-reply" /></svg>@Model.ResponseCount</span>
+            <span title="Likes"><svg><use href="#i-heart" /></svg>@Model.LikeCount</span>
+            <span title="Comments"><svg><use href="#i-chat" /></svg>@Model.CommentCount</span>
+            <span title="Viewed by companies"><svg><use href="#i-eye" /></svg>@Model.ViewCount</span>
+        </div>
+    </div>
+</a>

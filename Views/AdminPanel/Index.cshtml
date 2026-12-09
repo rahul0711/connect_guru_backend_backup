@@ -1,0 +1,235 @@
+@model OverviewVm
+@using System.Text.Json
+@{
+    ViewBag.Title = "Overview";
+    var adminFirst = (User.Identity?.Name ?? "Admin").Split(' ')[0];
+    var daily = Model.Daily;
+    var sparkUsers = daily.Select(d => d.Signups).ToList();
+    var sparkDemands = daily.Select(d => d.Demands).ToList();
+    var sparkResponses = daily.Select(d => d.Responses).ToList();
+    var dUsers = AdminUi.Delta(Model.NewUsers7, Model.NewUsersPrev7);
+    var dBiz = AdminUi.Delta(Model.NewBusinesses7, Model.NewBusinessesPrev7);
+    var dDemands = AdminUi.Delta(Model.NewDemands7, Model.NewDemandsPrev7);
+    var statusOrder = new[] { "Approved", "Pending", "Rejected", "Suspended" };
+    var statusLabels = statusOrder.Where(s => Model.BusinessStatus.ContainsKey(s)).Concat(Model.BusinessStatus.Keys.Except(statusOrder)).ToList();
+    var chart = new
+    {
+        daily = new
+        {
+            labels = daily.Select(d => d.Date.ToString("d MMM")),
+            signups = sparkUsers, demands = sparkDemands, responses = sparkResponses,
+            inquiries = daily.Select(d => d.Inquiries),
+        },
+        revenue = new { labels = Model.RevenueByMonth.Select(m => m.Label), values = Model.RevenueByMonth.Select(m => m.Amount) },
+        status = new { labels = statusLabels, values = statusLabels.Select(s => Model.BusinessStatus[s]) },
+    };
+    var maxCat = Math.Max(1, Model.TopCategories.Select(c => c.DemandCount + c.BusinessCount).DefaultIfEmpty(0).Max());
+    var statusColor = new Dictionary<string, string> { ["Approved"] = "var(--green)", ["Pending"] = "var(--amber)", ["Rejected"] = "var(--red)", ["Suspended"] = "var(--violet)" };
+}
+
+@if (Model.MissingTables.Count > 0)
+{
+    <div class="notice">
+        <svg><use href="#i-alert" /></svg>
+        <div>Some optional tables are not in the database yet: <b>@string.Join(", ", Model.MissingTables)</b>. Those numbers show as 0 until you run
+            @if (Model.MissingTables.Any(t => t.StartsWith("Demand"))) { <code>003_demand_tables_only.sql</code> } else { <code>001_design_features.sql</code> }
+            on MySQL. Everything else works.</div>
+    </div>
+}
+
+<section class="hero">
+    <div>
+        <div class="eyebrow">@AdminUi.Now.ToString("dddd, d MMMM yyyy")</div>
+        <h1 class="display">@AdminUi.Greeting(), <em>@adminFirst.</em></h1>
+        <p class="lede">
+            ConnectGuru has <b>@AdminUi.Num(Model.TotalUsers)</b> people,
+            <b>@AdminUi.Num(Model.Businesses)</b> companies and
+            <b>@AdminUi.Num(Model.OpenDemands)</b> open requirements right now.
+        </p>
+        <div class="hero-chips">
+            @if (Model.PendingBusinesses > 0)
+            {
+                <a class="hero-chip warn" href="/admin/companies?status=Pending"><span class="dot"></span>@Model.PendingBusinesses @(Model.PendingBusinesses == 1 ? "company" : "companies") waiting for approval</a>
+            }
+            <a class="hero-chip" href="/admin/requirements?status=Open"><span class="dot"></span>@Model.NewDemands7 new requirements this week</a>
+            <a class="hero-chip" href="/admin/customers"><span class="dot"></span>@Model.NewUsers7 sign-ups this week</a>
+            <a class="hero-chip" href="/admin/payments"><span class="dot"></span>@AdminUi.Money(Model.RevenueThisMonth) earned this month</a>
+        </div>
+    </div>
+    <img class="hero-art" src="~/admin/img/logo-cutout.webp" alt="" width="170" height="170" />
+</section>
+
+<section class="kpis">
+    <a class="card kpi t-blue" href="/admin/customers?role=User">
+                <div class="label"><span class="glyph"><svg><use href="#i-users" /></svg></span>Customers</div>
+        <div class="value">@AdminUi.Num(Model.Customers)</div>
+        <svg class="spark" viewBox="0 0 120 36" preserveAspectRatio="none"><polyline points="@AdminUi.Spark(sparkUsers)" vector-effect="non-scaling-stroke" /></svg>
+        <div class="foot"><span>+@Model.NewUsers7 people this week</span><span class="delta @dUsers.Tone">@dUsers.Text</span></div>
+    </a>
+    <a class="card kpi t-violet" href="/admin/companies">
+        <div class="label"><span class="glyph"><svg><use href="#i-building" /></svg></span>Companies</div>
+        <div class="value">@AdminUi.Num(Model.Businesses)<small>@(Model.BusinessStatus.GetValueOrDefault("Approved")) live</small></div>
+        <svg class="spark" viewBox="0 0 120 36" preserveAspectRatio="none"><title>Company responses per day</title><polyline points="@AdminUi.Spark(sparkResponses)" vector-effect="non-scaling-stroke" /></svg>
+        <div class="foot"><span>+@Model.NewBusinesses7 listed this week</span><span class="delta @dBiz.Tone">@dBiz.Text</span></div>
+    </a>
+    <a class="card kpi" href="/admin/requirements">
+                <div class="label"><span class="glyph"><svg><use href="#i-clipboard" /></svg></span>Requirements</div>
+        <div class="value">@AdminUi.Num(Model.Demands)<small>@Model.OpenDemands open</small></div>
+        <svg class="spark" viewBox="0 0 120 36" preserveAspectRatio="none"><polyline points="@AdminUi.Spark(sparkDemands)" vector-effect="non-scaling-stroke" /></svg>
+        <div class="foot"><span>@AdminUi.Num(Model.Responses) company responses</span><span class="delta @dDemands.Tone">@dDemands.Text</span></div>
+    </a>
+    <a class="card kpi t-green" href="/admin/payments">
+        <div class="label"><span class="glyph"><svg><use href="#i-rupee" /></svg></span>Revenue</div>
+        <div class="value">@AdminUi.Money(Model.RevenueTotal, compact: true)</div>
+        <svg class="spark" viewBox="0 0 120 36" preserveAspectRatio="none"><polyline points="@AdminUi.Spark(Model.RevenueByMonth.Select(m => (int)m.Amount).ToList())" vector-effect="non-scaling-stroke" /></svg>
+        <div class="foot"><span>@Model.ActivePaidSubscriptions active Pro plans</span><span class="delta flat" title="Revenue so far this month">@AdminUi.Money(Model.RevenueThisMonth, compact: true) this month</span></div>
+    </a>
+</section>
+
+<section class="card" style="margin-bottom:18px">
+    <div class="ministats">
+        <a class="ministat" href="/admin/responses"><b>@AdminUi.Num(Model.Responses)</b><span>Responses sent</span></a>
+        <a class="ministat" href="/admin/responses?status=Accepted"><b>@AdminUi.Num(Model.AcceptedResponses)</b><span>Accepted by customers</span></a>
+        <a class="ministat" href="/admin/inquiries"><b>@AdminUi.Num(Model.Inquiries)</b><span>Direct inquiries</span></a>
+        <a class="ministat" href="/admin/reviews"><b>@AdminUi.Num(Model.Reviews)</b><span>Reviews · avg @Model.AverageRating.ToString("0.0") ★</span></a>
+        <a class="ministat" href="/admin/customers?role=Business"><b>@AdminUi.Num(Model.BusinessOwners)</b><span>Company owners</span></a>
+    </div>
+</section>
+
+<div class="grid g-12" style="margin-bottom:18px">
+    <section class="card span-8">
+        <div class="card-head">
+            <div>
+                <h2 class="h2">Marketplace pulse <span class="muted">· last 30 days</span></h2>
+            </div>
+            <div class="legend">
+                @* <span><i style="background:var(--accent)"></i>Requirements</span>
+                <span><i style="background:var(--green)"></i>Responses</span> *@
+                @* <span><i style="background:var(--blue)"></i>Sign-ups</span> *@
+                <span><i style="background:var(--violet)"></i>Inquiries</span>
+            </div>
+        </div>
+        <div class="chart-box"><canvas id="chart-pulse" aria-label="Daily activity chart"></canvas></div>
+    </section>
+
+    <section class="card span-4">
+        <div class="card-head"><h2 class="h2">Companies by status</h2><a class="more" href="/admin/companies">All →</a></div>
+        <div class="donut-wrap">
+            <div class="chart-box" style="position:relative">
+                <canvas id="chart-status" aria-label="Companies by status"></canvas>
+                <div class="donut-center"><div><b>@Model.Businesses</b><span>total</span></div></div>
+            </div>
+            <ul class="keylist">
+                @foreach (var s in statusLabels)
+                {
+                    <li><a href="/admin/companies?status=@s"><i style="background:@(statusColor.GetValueOrDefault(s, "var(--ink-3)"))"></i>@s<b>@Model.BusinessStatus[s]</b></a></li>
+                }
+            </ul>
+        </div>
+        <div class="card-head" style="padding-top:4px"><h2 class="h2">Revenue <span class="muted">· 6 months</span></h2><a class="more" href="/admin/payments">Payments →</a></div>
+        <div class="chart-box sm" style="height:150px"><canvas id="chart-revenue" aria-label="Revenue by month"></canvas></div>
+    </section>
+</div>
+
+<div class="grid g-12 g-start" style="margin-bottom:18px">
+    <section class="card span-5">
+        <div class="card-head"><h2 class="h2">Needs your attention <span class="pill amber plain">@Model.PendingBusinesses pending</span></h2><a class="more" href="/admin/companies?status=Pending">Review all →</a></div>
+        @if (Model.PendingList.Count == 0)
+        {
+            <partial name="_Empty" model="@(("i-check", "All caught up", "No companies are waiting for approval."))" />
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var b in Model.PendingList)
+                {
+                    <li>
+                        <span class="av" style="--h:@AdminUi.Hue(b.BusinessId)">@AdminUi.Initials(b.BusinessName)</span>
+                        <a class="grow" href="/admin/companies/@b.BusinessId">
+                            <span class="title">@b.BusinessName</span>
+                            <span class="sub">@AdminUi.Name(b.OwnerName) · @b.City · @(b.Categories ?? "No category") · @AdminUi.Ago(b.CreatedAt)</span>
+                        </a>
+                        <form method="post" asp-antiforgery="true" action="/admin/companies/@b.BusinessId/approve" class="inline">
+                            <button class="btn good xs" type="submit" title="Approve"><svg width="14" height="14"><use href="#i-check" /></svg>Approve</button>
+                        </form>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section class="card span-7">
+        <div class="card-head"><h2 class="h2">Live activity</h2><a class="more" href="/admin/activity">Full timeline →</a></div>
+        <partial name="_Feed" model="@((Model.Activity, false))" />
+    </section>
+</div>
+
+<div class="page-head" style="margin:30px 0 16px">
+    <div>
+        <div class="eyebrow">Fresh on the board</div>
+        <h2 class="h1">Latest <em>requirements</em></h2>
+    </div>
+    <a class="btn" href="/admin/requirements">See all requirements <svg><use href="#i-arrow" /></svg></a>
+</div>
+@if (Model.LatestDemands.Count == 0)
+{
+    <div class="card"><partial name="_Empty" model="@(("i-clipboard", "No requirements yet", "When customers post what they need, it shows up here."))" /></div>
+}
+else
+{
+    <div class="board" style="margin-bottom:18px">
+        @foreach (var d in Model.LatestDemands) { <partial name="_DemandPin" model="d" /> }
+    </div>
+}
+
+<div class="grid g-12">
+    <section class="card span-6">
+        <div class="card-head"><h2 class="h2">Top companies <span class="muted">· by engagement</span></h2><a class="more" href="/admin/companies?sort=responses">All →</a></div>
+        @if (Model.TopBusinesses.Count == 0)
+        {
+            <partial name="_Empty" model="@(("i-building", "No approved companies yet", "Approve a company to see it ranked here."))" />
+        }
+        else
+        {
+            <ul class="list">
+                @{ var rank = 0; }
+                @foreach (var b in Model.TopBusinesses)
+                {
+                    rank++;
+                    <li>
+                        <span class="rank">@rank</span>
+                        <span class="av" style="--h:@AdminUi.Hue(b.BusinessId)">@AdminUi.Initials(b.BusinessName)</span>
+                        <a class="grow" href="/admin/companies/@b.BusinessId">
+                            <span class="title">@b.BusinessName @if (b.IsPro) { <span class="pill pro" style="height:20px;font-size:11px">PRO</span> }</span>
+                            <span class="sub">@b.ResponseCount responses · @b.ReviewCount reviews · @b.FollowerCount followers</span>
+                        </a>
+                        @AdminUi.Stars(b.Rating)
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+    <section class="card span-6">
+        <div class="card-head"><h2 class="h2">Categories in demand</h2><a class="more" href="/admin/categories">All →</a></div>
+        <div class="bars">
+            @foreach (var c in Model.TopCategories)
+            {
+                var total = c.DemandCount + c.BusinessCount;
+                <div class="bar-row">
+                    <span>@c.Name</span>
+                    <b>@c.DemandCount <span class="muted" style="font-weight:500">req</span> · @c.BusinessCount <span class="muted" style="font-weight:500">cos</span></b>
+                    <div class="track">
+                        <div class="fill" style="width:@(Math.Round(c.DemandCount * 100.0 / maxCat, 1).ToString(System.Globalization.CultureInfo.InvariantCulture))%"></div>
+                        <div class="fill b2" style="width:@(Math.Round(c.BusinessCount * 100.0 / maxCat, 1).ToString(System.Globalization.CultureInfo.InvariantCulture))%"></div>
+                    </div>
+                </div>
+            }
+            <div class="legend" style="margin-top:4px"><span><i style="background:var(--accent)"></i>Requirements</span><span><i style="background:var(--ink);opacity:.75"></i>Companies</span></div>
+        </div>
+    </section>
+</div>
+
+<script type="application/json" id="chart-data">@Html.Raw(JsonSerializer.Serialize(chart))</script>
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+}
